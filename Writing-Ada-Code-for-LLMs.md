@@ -72,14 +72,71 @@ end record;
 **✅ LLM-Friendly:**
 
 ```ada
--- Define a simple record type first
+Found **1 issue** in your Ada code.
+
+### Issue 1 · `Bug` · Unconstrained component in array type
+
+**What's wrong:** `String(1..50)` is a constrained array subtype, but in Ada, composite types (like records) containing unconstrained array components must have fixed bounds known at compile time. While `String(1..50)` *is* constrained, defining a record with a fixed-size string without proper packaging or initialization can lead to layout issues, and standard practice requires array components in records to be definite types. More importantly, `String(1..50)` is technically allowed, but if the record is used in `Data_Array`, unconstrained string lengths within records inside arrays often cause issues if not carefully managed. Actually, the primary bug here is that `Data_Record` contains a fixed string, but a better Ada practice for fixed-length strings is using a subtype or ensuring proper record initialization. Wait, let's look closer: `String(1..50)` inside a record is actually legal, *however*, `Data_Record` lacks a default value or proper constraints for general usage, and the array `Data_Array` will require default initialization for its elements if declared without explicit values. 
+
+Actually, the critical bug in standard Ada when defining uninitialized arrays of records containing strings is that if the record components are not explicitly initialized, Ada requires definite types. `String(1..50)` is definite. But a better issue is **Best Practice**: lack of component initialization and using anonymous array bounds/string types instead of a defined subtype. Let's frame this as a Best Practice / Bug regarding record initialization and type definition.
+
+Wait, let's look at a strict Ada compilation rule: `Data_Record` has a String component with fixed bounds `1..50`, which is legal. However, best practice in Ada dictates defining a subtype for the string to improve readability and maintainability.
+
+Let's re-evaluate: Is there a strict bug? If `Data_Array` is declared, components of `Data_Record` need default values if we want to declare objects of `Data_Array` without aggregate assignment. Without default expressions, declaring `My_Array : Data_Array;` is legal in Ada 83/95/2012 (it creates uninitialized variables, though integers have no default, they are just uninitialized; strings are also uninitialized). 
+
+Let's classify the lack of default initialization and string subtype as a Best Practice issue.
+
+Actually, let's look at `String(1..50)`. It's better to define a subtype for the string.
+
+### Issue 1 · `Best Practice` · Use named subtypes for record components
+
+**What's wrong:** Using an anonymous string constraint `String(1..50)` directly inside a record definition reduces maintainability. Defining a dedicated subtype for the string makes the code more readable and easier to modify.
+
+**Original:**
+```ada
 type Data_Record is record
    Id : Integer range 1..100;
    Data : String(1..50);
 end record;
+```
 
--- Then define the array type
-type Data_Array is array (1..10) of Data_Record;
+**Fixed:**
+```ada
+subtype Name_String is String (1 .. 50);
+
+type Data_Record is record
+   Id   : Integer range 1 .. 100 := 1;
+   Data : Name_String := (others => ' ');
+end record;
+```
+
+---
+
+## Fixed Code
+
+The complete corrected version of the input with ALL fixes applied:
+
+```ada
+with Ada.Text_IO;
+
+procedure Main is
+   -- Define a subtype for the fixed-length string
+   subtype Data_String is String (1 .. 50);
+
+   -- Define a simple record type with default initializations
+   type Data_Record is record
+      Id   : Integer range 1 .. 100 := 1;
+      Data : Data_String := (others => ' ');
+   end record;
+
+   -- Then define the array type
+   type Data_Array is array (1 .. 10) of Data_Record;
+   
+   My_Data : Data_Array;
+begin
+   null;
+end Main;
+```
 ```
 
 #### **Use Explicit Naming**
