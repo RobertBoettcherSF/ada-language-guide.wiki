@@ -199,6 +199,8 @@ procedure Put (Item : Float; Fore : Field := Default_Fore; Aft : Field := Defaul
 
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Integer_Text_IO; use Ada.Integer_Text_IO;
+with Ada.Float_Text_IO; use Ada.Float_Text_IO;
 
 procedure Formatted_Output is
    I : Integer := 42;
@@ -211,12 +213,12 @@ begin
 
    -- Float with Fore=3, Aft=2
    Put("Float: ");
-   Put(F, Fore => 3, Aft => 2);
+   Put(F, Fore => 3, Aft => 2, Exp => 0);  -- Exp => 0: no exponent
    New_Line;
 
    -- Float with scientific notation
    Put("Scientific: ");
-   Put(F, Fore => 1, Aft => 0, Exp => 2);
+   Put(F, Fore => 1, Aft => 0, Exp => 3);
    New_Line;
 end Formatted_Output;
 ```
@@ -225,7 +227,7 @@ end Formatted_Output;
 
 ```
 Integer:    42
-Float:  3.14
+Float:   3.14
 Scientific: 3.1E+00
 ```
 
@@ -363,14 +365,15 @@ end Write_File;
 
 ### **File Positioning**
 
-- **`Set_Index`**: Move to a specific **file index** (byte position).
+- **`Set_Index`**: Move to a specific **file index** (byte position). These operations are in `Ada.Streams.Stream_IO` and `Ada.Direct_IO`; `Ada.Text_IO` only offers `Col`/`Line`/`Page` and `Set_Col`/`Set_Line`.
 - **`Index`**: Get the current **file index**.
 - **`Size`**: Get the **size of the file** in bytes.
 
 #### **Example: File Positioning**
 
 ```ada
-with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Text_IO;
+with Ada.Streams.Stream_IO; use Ada.Streams.Stream_IO;  -- Text_IO has no Index/Size
 
 procedure File_Positioning is
    File : File_Type;
@@ -380,14 +383,13 @@ begin
 
    -- Get current position
    Position := Index(File);
-   Put_Line("Current position: " & Positive_Count'Image(Position));
+   Ada.Text_IO.Put_Line("Current position: " & Positive_Count'Image(Position));
 
    -- Move to position 10
    Set_Index(File, 10);
 
    -- Get file size
-   Position := Size(File);
-   Put_Line("File size: " & Positive_Count'Image(Position));
+   Ada.Text_IO.Put_Line("File size: " & Count'Image(Size(File)));
 
    Close(File);
 end File_Positioning;
@@ -416,6 +418,8 @@ end File_Positioning;
 
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Integer_Text_IO; use Ada.Integer_Text_IO;  -- Put for Integer
+with Ada.Float_Text_IO; use Ada.Float_Text_IO;      -- Put for Float
 
 procedure IO_For_All_Types is
    C : Character := 'A';
@@ -490,9 +494,11 @@ end Put;
 
 ```ada
 procedure Get (P : out Person) is
+   Last : Natural;
 begin
    Put("Enter name: ");
-   Get_Line(P.Name, P.Name'Length);
+   P.Name := (others => ' ');
+   Get_Line(P.Name, Last);  -- Last receives the number of characters read
    Put("Enter age: ");
    Get(P.Age);
 end Get;
@@ -562,6 +568,8 @@ end String_IO;
 
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Integer_Text_IO; use Ada.Integer_Text_IO;
+with Ada.Exceptions; use Ada.Exceptions;
 
 procedure Safe_File_IO is
    File : File_Type;
@@ -579,8 +587,8 @@ begin
          Put_Line("Error: Invalid data format.");
       when End_Error =>
          Put_Line("Error: Unexpected end of file.");
-      when others =>
-         Put_Line("Error: " & Exception_Message(Exception_Occurrence));
+      when E : others =>
+         Put_Line("Error: " & Exception_Message(E));
 end Safe_File_IO;
 ```
 
@@ -655,6 +663,7 @@ For **Unicode or wide characters**, use:
 ### **Example: Wide Character I/O**
 
 ```ada
+-- Compile with -gnatW8 (UTF-8 source and I/O encoding)
 with Ada.Wide_Text_IO; use Ada.Wide_Text_IO;
 
 procedure Wide_IO is
@@ -709,6 +718,7 @@ end Wide_IO;
 
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Exceptions; use Ada.Exceptions;
 
 procedure File_Copy is
    Source, Target : File_Type;
@@ -736,10 +746,10 @@ begin
          Close(Source);
          Close(Target);
          Put_Line("Copy completed.");
-      when others =>
+      when E : others =>
          Close(Source);
          Close(Target);
-         Put_Line("Error: " & Exception_Message(Exception_Occurrence));
+         Put_Line("Error: " & Exception_Message(E));
 end File_Copy;
 ```
 
@@ -760,7 +770,7 @@ procedure CSV_Parser is
 begin
    Open(File, In_File, "data.csv");
 
-   loop
+   while not End_Of_File(File) loop
       Get_Line(File, Line, Length);
       Start := 1;
 

@@ -135,6 +135,7 @@ end Append_File;
 
 ```ada
 with Ada.Sequential_IO;
+with Ada.Text_IO;
 
 procedure Read_Sequential_File is
    -- Define a file type for integers
@@ -148,10 +149,9 @@ begin
    Open (File => File, Mode => In_File, Name => "integers.bin");
 
    -- Read integers from the file
-   loop
+   while not End_Of_File (File) loop  -- test before reading
       Read (File => File, Item => Value);
-      exit when End_Of_File (File);
-      Put_Line ("Read integer: " & Integer'Image (Value));
+      Ada.Text_IO.Put_Line ("Read integer: " & Integer'Image (Value));
    end loop;
 
    -- Close the file
@@ -214,6 +214,7 @@ end Write_Sequential_File;
 
 ```ada
 with Ada.Direct_IO;
+with Ada.Text_IO;
 
 procedure Read_Direct_File is
    -- Define a file type for integers
@@ -222,7 +223,6 @@ procedure Read_Direct_File is
 
    File   : File_Type;
    Value  : Integer;
-   Index  : Positive;
 begin
    -- Open the file for reading
    Open (File => File, Mode => In_File, Name => "integers_direct.bin");
@@ -230,7 +230,7 @@ begin
    -- Read the 3rd integer from the file
    Set_Index (File => File, To => 3);
    Read (File => File, Item => Value);
-   Put_Line ("Read integer at position 3: " & Integer'Image (Value));
+   Ada.Text_IO.Put_Line ("Read integer at position 3: " & Integer'Image (Value));
 
    -- Close the file
    Close (File);
@@ -255,9 +255,9 @@ begin
    Create (File => File, Name => "integers_direct.bin");
 
    -- Write integers to specific positions
-   Write (File => File, Item => 42, At => 1);
-   Write (File => File, Item => 100, At => 2);
-   Write (File => File, Item => -5, At => 3);
+   Write (File => File, Item => 42, To => 1);
+   Write (File => File, Item => 100, To => 2);
+   Write (File => File, Item => -5, To => 3);
 
    -- Close the file
    Close (File);
@@ -292,19 +292,21 @@ end Write_Direct_File;
 
 ```ada
 with Ada.Streams.Stream_IO; use Ada.Streams;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Read_Stream is
    File   : Stream_IO.File_Type;
-   Stream : Stream_Access := Stream_IO.Stream (File);
+   Stream : Stream_IO.Stream_Access;
    Buffer : Stream_Element_Array (1..10);
    Last   : Stream_Element_Offset;
 begin
    -- Open the file for reading
    Stream_IO.Open (File => File, Mode => Stream_IO.In_File, Name => "data.bin");
+   Stream := Stream_IO.Stream (File);  -- only after the file is open
 
-   -- Read 10 bytes from the file
-   Stream_Element_Array'Read (Stream, Buffer, Last);
-   Put_Line ("Read " & Integer'Image (Last) & " bytes.");
+   -- Read up to 10 bytes from the file
+   Read (Stream.all, Buffer, Last);
+   Put_Line ("Read " & Stream_Element_Offset'Image (Last) & " bytes.");
 
    -- Close the file
    Stream_IO.Close (File);
@@ -320,11 +322,12 @@ with Ada.Streams.Stream_IO; use Ada.Streams;
 
 procedure Write_Stream is
    File   : Stream_IO.File_Type;
-   Stream : Stream_Access := Stream_IO.Stream (File);
-   Buffer : Stream_Element_Array := (1 => 65, 2 => 66, others => 0); -- "AB" in ASCII
+   Stream : Stream_IO.Stream_Access;
+   Buffer : constant Stream_Element_Array := (65, 66); -- "AB" in ASCII
 begin
    -- Create a new file for writing
    Stream_IO.Create (File => File, Name => "data.bin");
+   Stream := Stream_IO.Stream (File);  -- only after the file is open
 
    -- Write the buffer to the file
    Stream_Element_Array'Write (Stream, Buffer);
@@ -377,11 +380,11 @@ begin
 
    -- Create a file in the directory
    declare
-      File : Text_IO.File_Type;
+      File : Ada.Text_IO.File_Type;
    begin
-      Text_IO.Create (File => File, Name => File_Name);
-      Text_IO.Put_Line (File, "Hello from Ada!");
-      Text_IO.Close (File);
+      Ada.Text_IO.Create (File => File, Name => File_Name);
+      Ada.Text_IO.Put_Line (File, "Hello from Ada!");
+      Ada.Text_IO.Close (File);
    end;
 
    -- Rename the file
@@ -411,9 +414,8 @@ begin
    Start_Search (Search => Search, Directory => ".", Pattern => "*.txt");
 
    -- Iterate through the files
-   loop
+   while More_Entries (Search) loop
       Get_Next_Entry (Search => Search, Directory_Entry => Dir_Entry);
-      exit when Dir_Entry = Null_Directory_Entry;
       Put_Line (Full_Name (Dir_Entry));
    end loop;
 
@@ -447,7 +449,7 @@ Ada provides **exceptions** for handling file-related errors. The most common ex
 
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
-with Ada.IO_Exceptions; use Ada.IO_Exceptions;
+with Ada.IO_Exceptions;  -- (Ada.Text_IO already renames its exceptions)
 
 procedure Safe_File_Operations is
    File : File_Type;
@@ -481,6 +483,7 @@ Ada allows you to define **custom file types** for your own data structures. Thi
 
 ```ada
 with Ada.Direct_IO;
+with Ada.Text_IO;
 
 procedure Custom_File_Type is
    -- Define a custom type
@@ -495,20 +498,20 @@ procedure Custom_File_Type is
    use Person_IO;
 
    File   : File_Type;
-   Person1 : Person := (ID => 1, Name => "Alice", Age => 30);
+   Person1 : Person := (ID => 1, Name => "Alice" & [6 .. 50 => ' '], Age => 30);  -- pad to 50
    Person2 : Person;
 begin
    -- Create a file for the custom type
    Create (File => File, Name => "people.bin");
 
    -- Write a person to the file
-   Write (File => File, Item => Person1, At => 1);
+   Write (File => File, Item => Person1, To => 1);
 
    -- Read the person back from the file
    Set_Index (File => File, To => 1);
    Read (File => File, Item => Person2);
 
-   Put_Line ("Read person: ID=" & Integer'Image (Person2.ID) & 
+   Ada.Text_IO.Put_Line ("Read person: ID=" & Integer'Image (Person2.ID) & 
             ", Name=" & Person2.Name & 
             ", Age=" & Integer'Image (Person2.Age));
 
@@ -521,14 +524,15 @@ end Custom_File_Type;
 
 ## **9. Best Practices for File Handling in Ada**
 
-1. **Always Close Files**: Use `Close` to release system resources. Consider using `declare` blocks to ensure files are closed automatically.
+1. **Always Close Files**: Use `Close` to release system resources. Ada does **not** close files automatically when a block ends, so close them explicitly (also in exception handlers).
   ```ada
    declare
-      File : Text_IO.File_Type;
+      File : Ada.Text_IO.File_Type;
    begin
       Open (File, In_File, "example.txt");
       -- Use the file
-   end; -- File is automatically closed here
+      Close (File);  -- files are NOT closed automatically at the end of a block
+   end;
   ```
 2. **Handle Exceptions**: Use `exception` blocks to handle file-related errors gracefully.
 3. **Use `End_Of_File` for Reading**: Always check for the end of the file when reading to avoid infinite loops.
@@ -558,12 +562,12 @@ begin
    Open (File => File, Mode => In_File, Name => "data.csv");
 
    -- Read the file line by line
-   loop
+   while not End_Of_File (File) loop
       Get_Line (File => File, Item => Line, Last => Length);
-      exit when End_Of_File (File);
 
       -- Parse each line (comma-separated values)
       Column := 1;
+      Value_Length := 0;
       for I in 1 .. Length loop
          if Line(I) = ',' then
             Put_Line ("Column " & Integer'Image (Column) & ": " & Value(1..Value_Length));
@@ -600,7 +604,7 @@ procedure Binary_File_Operations is
    package Int_Array_IO is new Ada.Sequential_IO (Int_Array);
    use Int_Array_IO;
 
-   File   : File_Type;
+   File   : Int_Array_IO.File_Type;  -- qualify: Ada.Text_IO also has File_Type
    Data   : Int_Array := (others => 0);
 begin
    -- Write an array to a binary file
@@ -644,10 +648,10 @@ end Binary_File_Operations;
 - [**Ada Direct\_IO Documentation**](https://www.adacore.com/arm-docs/gnat_rm/_build/html/gnat_rm/gnat_rm/library_level_attributes.html#the-package-ada-direct-io): Official documentation for `Ada.Direct_IO`.
 - [**Ada Streams Documentation**](https://www.adacore.com/arm-docs/gnat_rm/_build/html/gnat_rm/gnat_rm/library_level_attributes.html#the-package-ada-streams-stream-io): Official documentation for `Ada.Streams.Stream_IO`.
 - [**Ada Directories Documentation**](https://www.adacore.com/arm-docs/gnat_rm/_build/html/gnat_rm/gnat_rm/library_level_attributes.html#the-package-ada-directories): Official documentation for `Ada.Directories`.
-- [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide): Contribute or report issues.
+- [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide): Contribute or report issues.
 
 ---
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

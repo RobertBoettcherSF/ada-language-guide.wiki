@@ -149,13 +149,13 @@ Ada presents several challenges that make prompt engineering particularly import
   > "Write an Ada function to sort an array of integers."
 2. **First Output:**
   ```ada
-   procedure Sort(Array : in out Integer_Array) is
+   procedure Sort(Arr : in out Integer_Array) is
    begin
       -- Incorrect: Uses bubble sort (O(n²))
-      for I in Array'Range loop
-         for J in I..Array'Last loop
-            if Array(I) > Array(J) then
-               Swap(Array(I), Array(J));
+      for I in Arr'Range loop
+         for J in I..Arr'Last loop
+            if Arr(I) > Arr(J) then
+               Swap(Arr(I), Arr(J));
             end if;
          end loop;
       end loop;
@@ -862,7 +862,7 @@ Use these patterns to **learn Ada concepts** or **teach others**.
 
 ```ada
 protected Counter is
-   pragma Priority_Ceiling(10); -- Avoid priority inversion
+   pragma Priority(10); -- Ceiling priority: avoids priority inversion
    procedure Increment;
    function Get_Value return Integer;
 private
@@ -928,11 +928,13 @@ end Main;
 **LLM Output:**
 
 ```ada
+type Item_Array is array(1..10) of Integer;
+
 protected Buffer is
    entry Add(Item : Integer);
    entry Remove(Item : out Integer);
 private
-   Items : array(1..10) of Integer;
+   Items : Item_Array;
    Head, Tail : Integer := 1;
    Count : Integer := 0;
 end Buffer;
@@ -1020,59 +1022,56 @@ end Main;
 **LLM Output:**
 
 ```ada
-with Ada.Containers.Generic_Array_Sort; -- For generic sorting (Ada 2022)
-
 generic
    type T is (<>); -- Discrete type
    type Arr is array(Positive range <>) of T;
 package Generic_Quicksort is
-   procedure Sort(Array : in out Arr);
+   procedure Sort(Items : in out Arr);
 end Generic_Quicksort;
 
 package body Generic_Quicksort is
-   procedure Swap(I, J : Positive; Array : in out Arr) is
-      Temp : T := Array(I);
+   procedure Swap(I, J : Positive; Items : in out Arr) is
+      Temp : T := Items(I);
    begin
-      Array(I) := Array(J);
-      Array(J) := Temp;
+      Items(I) := Items(J);
+      Items(J) := Temp;
    end Swap;
 
-   function Partition(Lo, Hi : Positive; Array : in out Arr) return Positive is
-      Pivot : T := Array(Hi);
-      I : Positive := Lo - 1;
+   function Partition(Lo, Hi : Positive; Items : in out Arr) return Positive is
+      Pivot : T := Items(Hi);
+      I : Natural := Lo - 1;  -- may start at 0
    begin
       for J in Lo..Hi - 1 loop
-         if Array(J) <= Pivot then
+         if Items(J) <= Pivot then
             I := I + 1;
-            Swap(I, J, Array);
+            Swap(I, J, Items);
          end if;
       end loop;
-      Swap(I + 1, Hi, Array);
+      Swap(I + 1, Hi, Items);
       return I + 1;
    end Partition;
 
-   procedure Quicksort(Lo, Hi : Positive; Array : in out Arr) is
+   procedure Quicksort(Lo, Hi : Integer; Items : in out Arr) is  -- Hi may be 0
       P : Positive;
    begin
       if Lo < Hi then
-         P := Partition(Lo, Hi, Array);
-         Quicksort(Lo, P - 1, Array);
-         Quicksort(P + 1, Hi, Array);
+         P := Partition(Lo, Hi, Items);
+         Quicksort(Lo, P - 1, Items);
+         Quicksort(P + 1, Hi, Items);
       end if;
    end Quicksort;
 
-   procedure Sort(Array : in out Arr) is
+   procedure Sort(Items : in out Arr) is
    begin
-      if Array'Length > 0 then
-         Quicksort(Array'First, Array'Last, Array);
+      if Items'Length > 0 then
+         Quicksort(Items'First, Items'Last, Items);
       end if;
    end Sort;
 end Generic_Quicksort;
 
 -- Example instantiation for Integer
-package Integer_Quicksort is new Generic_Quicksort(T => Integer, Arr => Integer_Array);
-
 type Integer_Array is array(Positive range <>) of Integer;
+package Integer_Quicksort is new Generic_Quicksort(T => Integer, Arr => Integer_Array);
 ```
 
 **Why It Works:**

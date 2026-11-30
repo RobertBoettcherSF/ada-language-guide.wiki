@@ -184,18 +184,21 @@ W1, W2 : Worker;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Task_Type_Example is
-   task type Printer(Prefix : String(1..5));
+   -- Discriminants must be discrete or access: use an access to a string
+   task type Printer(Prefix : not null access constant String);
 
    task body Printer is
    begin
       for I in 1..3 loop
-         Put_Line(Prefix & " - Message " & Integer'Image(I));
+         Put_Line(Prefix.all & " - Message " & Integer'Image(I));
          delay 0.1;  -- Simulate work
       end loop;
    end Printer;
 
-   P1 : Printer("Task1");
-   P2 : Printer("Task2");
+   Name1 : aliased constant String := "Task1";
+   Name2 : aliased constant String := "Task2";
+   P1 : Printer(Name1'Access);
+   P2 : Printer(Name2'Access);
 
 begin
    Put_Line("Main task started.");
@@ -206,12 +209,12 @@ end Task_Type_Example;
 
 ```
 Main task started.
-Task1 - Message 1
-Task2 - Message 1
-Task1 - Message 2
-Task2 - Message 2
-Task1 - Message 3
-Task2 - Message 3
+Task1 - Message  1
+Task2 - Message  1
+Task1 - Message  2
+Task2 - Message  2
+Task1 - Message  3
+Task2 - Message  3
 ```
 
 ---
@@ -280,15 +283,20 @@ A **rendezvous** occurs when:
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Producer_Consumer is
-   task type Consumer;
+   task type Consumer is
+      entry Process(Item : Integer);
+   end Consumer;
 
    task body Consumer is
-      Item : Integer;
    begin
       loop
-         accept Process(Item : Integer) do
-            Put_Line("Consumer received: " & Integer'Image(Item));
-         end Process;
+         select
+            accept Process(Item : Integer) do
+               Put_Line("Consumer received: " & Integer'Image(Item));
+            end Process;
+         or
+            terminate;  -- lets the program finish
+         end select;
       end loop;
    end Consumer;
 
@@ -373,7 +381,7 @@ A **`select`** statement allows a task to **wait for one or more entries or cond
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Select_Example is
-   task Server is
+   task type Server is  -- a type, so that S : Server is legal
       entry A;
       entry B;
    end Server;
@@ -411,7 +419,7 @@ with Ada.Text_IO; use Ada.Text_IO;
 with Ada.Real_Time; use Ada.Real_Time;
 
 procedure Select_Timeout_Example is
-   task Server is
+   task type Server is  -- a type, so that S : Server is legal
       entry Process(Item : Integer);
    end Server;
 
@@ -434,8 +442,9 @@ procedure Select_Timeout_Example is
    S : Server;
 begin
    S.Process(1);
-   delay 2.0;  -- Wait longer than the timeout
+   delay 1.5;  -- Wait longer than the timeout
    S.Process(2);
+   abort S;  -- the server loops forever
 end Select_Timeout_Example;
 ```
 
@@ -455,7 +464,7 @@ Processing:  2
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Select_Else_Example is
-   task Server is
+   task type Server is  -- a type, so that S : Server is legal
       entry Process(Item : Integer);
    end Server;
 
@@ -477,6 +486,7 @@ procedure Select_Else_Example is
 begin
    -- No calls to Process, so "No pending calls." is printed
    delay 1.0;
+   abort S;  -- the server loops forever
 end Select_Else_Example;
 ```
 
@@ -484,11 +494,11 @@ end Select_Else_Example;
 
 ## **9. Conditional Entry Calls**
 
-Use **`when`** clauses to **guard entry calls** based on a condition:
+Use **`when`** guards on `accept` alternatives in a `select` statement (task entries cannot have barriers in their declaration):
 
 ```ada
 task Server is
-   entry Process(Item : Integer) when Ready;
+   entry Process(Item : Integer);  -- no barrier on task entries
 end Server;
 
 task body Server is
@@ -497,10 +507,15 @@ begin
    loop
       -- Set Ready to True to allow Process calls
       Ready := True;
-      accept Process(Item : Integer) do
-         Put_Line("Processing: " & Integer'Image(Item));
-         Ready := False;
-      end Process;
+      select
+         when Ready =>  -- guard: the alternative is open only if Ready
+            accept Process(Item : Integer) do
+               Put_Line("Processing: " & Integer'Image(Item));
+            end Process;
+            Ready := False;
+      or
+         terminate;
+      end select;
    end loop;
 end Server;
 ```
@@ -513,8 +528,8 @@ end Server;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Conditional_Entry_Example is
-   task Server is
-      entry Process(Item : Integer) when Ready;
+   task type Server is  -- a type, so that S : Server is legal
+      entry Process(Item : Integer);  -- no barrier on task entries
    end Server;
 
    task body Server is
@@ -522,10 +537,15 @@ procedure Conditional_Entry_Example is
    begin
       loop
          Ready := True;
-         accept Process(Item : Integer) do
-            Put_Line("Processing: " & Integer'Image(Item));
-            Ready := False;
-         end Process;
+         select
+            when Ready =>  -- guard: the alternative is open only if Ready
+               accept Process(Item : Integer) do
+                  Put_Line("Processing: " & Integer'Image(Item));
+               end Process;
+               Ready := False;
+         or
+            terminate;
+         end select;
       end loop;
    end Server;
 
@@ -845,9 +865,10 @@ procedure Dining_Philosophers is
    begin
       loop
          select
-            accept Pick_Up;
+            accept Pick_Up;   -- a fork must be put down before
+            accept Put_Down;  -- it can be picked up again
          or
-            accept Put_Down;
+            terminate;
          end select;
       end loop;
    end Fork;
@@ -862,7 +883,7 @@ procedure Dining_Philosophers is
       Left_Fork : Fork renames Forks(Id);
       Right_Fork : Fork renames Forks((Id mod N) + 1);
    begin
-      loop
+      for Meal in 1 .. 3 loop
          -- Think
          Put_Line("Philosopher " & Integer'Image(Id) & " is thinking.");
          delay 0.1;
@@ -887,10 +908,15 @@ procedure Dining_Philosophers is
    end Philosopher;
 
    -- Create philosophers
-   Philosophers : array (1..N) of Philosopher;
+   -- (discriminated tasks without defaults can't be array components)
+   P1 : Philosopher(1);
+   P2 : Philosopher(2);
+   P3 : Philosopher(3);
+   P4 : Philosopher(4);
+   P5 : Philosopher(5);
 
 begin
-   null;  -- Philosophers run automatically
+   null;  -- Philosophers run automatically (3 meals each)
 end Dining_Philosophers;
 ```
 
@@ -901,6 +927,7 @@ end Dining_Philosophers;
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
 with Ada.Real_Time; use Ada.Real_Time;
+with Ada.Calendar.Formatting;
 
 procedure Periodic_Task_Example is
    task Periodic_Logger;
@@ -910,13 +937,14 @@ procedure Periodic_Task_Example is
    begin
       loop
          delay until Next_Time;
-         Put_Line("Logging at " & To_String(Clock));
+         Put_Line("Logging at " & Ada.Calendar.Formatting.Image(Ada.Calendar.Clock));
          Next_Time := Next_Time + Seconds(1);
       end loop;
    end Periodic_Logger;
 
 begin
-   delay 3.0;  -- Let the logger run for 3 seconds
+   delay 3.5;  -- Let the logger run for 3 seconds
+   abort Periodic_Logger;  -- it loops forever
 end Periodic_Task_Example;
 ```
 

@@ -126,16 +126,22 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Main is
    -- Task type with an entry
-   task type Printer;
+   task type Printer is
+      entry Print(Message: String);
+   end Printer;
    
    -- Task body with accept statement
    task body Printer is
    begin
       loop
          -- Accept a call to the Print entry
-         accept Print(Message: String) do
-            Put_Line("Printing: " & Message);
-         end Print;
+         select
+            accept Print(Message: String) do
+               Put_Line("Printing: " & Message);
+            end Print;
+         or
+            terminate;  -- lets the program finish
+         end select;
       end loop;
    end Printer;
    
@@ -168,14 +174,20 @@ Entries can have **parameters** (similar to subprograms). Use `in`, `out`, or `i
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Main is
-   task type Calculator;
+   task type Calculator is
+      entry Add(X, Y: Integer; Result: out Integer);
+   end Calculator;
    
    task body Calculator is
    begin
       loop
-         accept Add(X, Y: Integer; Result: out Integer) do
-            Result := X + Y;
-         end Add;
+         select
+            accept Add(X, Y: Integer; Result: out Integer) do
+               Result := X + Y;
+            end Add;
+         or
+            terminate;  -- lets the program finish
+         end select;
       end loop;
    end Calculator;
    
@@ -211,7 +223,10 @@ Use `select` to **accept one of multiple entries** or **delay** if no entry is c
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Main is
-   task type Server;
+   task type Server is
+      entry Start;
+      entry Stop;
+   end Server;
    
    task body Server is
    begin
@@ -223,8 +238,8 @@ procedure Main is
          or
             accept Stop do
                Put_Line("Server stopped!");
-               exit;
             end Stop;
+            exit;  -- cannot exit the loop from inside the accept body
          or
             delay 1.0;  -- Timeout after 1 second
             Put_Line("Server idle...");
@@ -236,7 +251,7 @@ procedure Main is
 
 begin
    S.Start;
-   delay 2.0;
+   delay 1.5;  -- one 1-second timeout passes
    S.Stop;
 end Main;
 ```
@@ -261,7 +276,9 @@ Use `terminate` to **exit the task** when the main program finishes.
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Main is
-   task type Background_Task;
+   task type Background_Task is
+      entry Do_Work;
+   end Background_Task;
    
    task body Background_Task is
    begin
@@ -302,15 +319,15 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Main is
    -- Define a protected type
    protected type Counter is
-      -- Data
-      Value: Integer := 0;
-      
       -- Procedures to modify data
       procedure Increment;
       procedure Decrement;
       
       -- Function to read data
       function Get return Integer;
+   private
+      -- Data (must be in the private part)
+      Value: Integer := 0;
    end Counter;
    
    -- Implement the protected type
@@ -365,16 +382,16 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Main is
    -- Protected buffer type
    protected type Buffer(Size: Positive) is
-      -- Data
-      Data: String(1 .. Size);
-      Length: Integer := 0;
-      
       -- Entries for synchronized access
       entry Append(Char: Character);
       entry Take(Char: out Character);
       
       -- Function to check if buffer is empty
       function Is_Empty return Boolean;
+   private
+      -- Data (must be in the private part)
+      Data: String(1 .. Size);
+      Length: Integer := 0;
    end Buffer;
    
    -- Implement the protected buffer
@@ -535,8 +552,9 @@ end Main;
 ```ada
 procedure Main is
    protected type Counter is
-      Value: Integer := 0;
       procedure Increment;
+   private
+      Value: Integer := 0;
    end Counter;
    
    protected body Counter is
@@ -593,12 +611,12 @@ end My_Task;
 
 ### **5. Specify Entry Modes**
 
-LLMs may omit **parameter modes** (`in`, `out`, `in out`) in entries. **Always specify modes** for clarity and correctness.
+LLMs may omit **parameter types and modes** (`in`, `out`, `in out`) in entries. Types are required; modes default to `in`, but **always specify modes** for clarity.
 
 #### **❌ Bad (Missing Modes)**
 
 ```ada
-entry Add(X, Y);  -- Error: Missing modes
+entry Add(X, Y);  -- Error: missing parameter types (modes default to in)
 ```
 
 #### **✅ Good (With Modes)**
@@ -634,11 +652,11 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Producer_Consumer is
    -- Protected buffer type
    protected type Buffer is
-      Data: String(1 .. 10);
-      Length: Integer := 0;
-      
       entry Append(Char: Character);
       entry Take(Char: out Character);
+   private
+      Data: String(1 .. 10);
+      Length: Integer := 0;
    end Buffer;
    
    protected body Buffer is
@@ -663,7 +681,7 @@ procedure Producer_Consumer is
    task Producer;
    task body Producer is
    begin
-      for C in 'A' .. 'Z' loop
+      for C in Character range 'A' .. 'Z' loop
          B.Append(C);
          delay 0.1;  -- Simulate work
       end loop;
@@ -674,13 +692,10 @@ procedure Producer_Consumer is
    task body Consumer is
       Char: Character;
    begin
-      loop
+      for I in 1 .. 26 loop  -- one Take per produced letter
          B.Take(Char);
          Put_Line("Consumed: " & Char);
       end loop;
-   exception
-      when others =>
-         null;  -- Exit on buffer errors
    end Consumer;
 
 begin
@@ -702,9 +717,10 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Parallel_Sum is
    -- Shared result
    protected type Result is
-      Value: Integer := 0;
       procedure Add(X: Integer);
       function Get return Integer;
+   private
+      Value: Integer := 0;
    end Result;
    
    protected body Result is
@@ -722,11 +738,11 @@ procedure Parallel_Sum is
    R: Result;
    
    -- Worker task type
-   task type Worker(Start, End: Integer);
+   task type Worker(Start, Finish: Integer);  -- "end" is reserved
    task body Worker is
       Sum: Integer := 0;
    begin
-      for I in Start .. End loop
+      for I in Start .. Finish loop
          Sum := Sum + I;
       end loop;
       R.Add(Sum);
@@ -763,4 +779,4 @@ Total sum: 45150
 
 ## 🤝 **Contributing**
 
-Found a mistake or have additional examples for tasking and concurrency? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls)!
+Found a mistake or have additional examples for tasking and concurrency? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls)!

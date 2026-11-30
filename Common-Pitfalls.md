@@ -541,8 +541,9 @@ end Main;
 ```ada
 procedure Main is
    protected type Counter is
-      Value: Integer := 0;
       procedure Increment;
+   private
+      Value: Integer := 0;
    end Counter;
    
    protected body Counter is
@@ -575,12 +576,12 @@ end Main;
 
 ### **4. Incorrect Entry Parameters**
 
-Entries **must** specify parameter modes (`in`, `out`, `in out`).
+Entry parameters, like subprogram parameters, **must** have a type; the mode (`in`, `out`, `in out`) defaults to `in` and is best written out.
 
 #### **❌ Pitfall**
 
 ```ada
-entry Add(X, Y);  -- Error: Missing modes
+entry Add(X, Y);  -- Error: missing parameter type (the mode would default to in)
 ```
 
 #### **✅ Fix**
@@ -744,14 +745,14 @@ Ada strings are **1-indexed** (not 0-indexed like C or Python).
 
 ```ada
 S: String := "Hello";
-Put_Line(S(0));  -- Error: Index out of bounds (Ada uses 1-based indexing)
+Put(S(0));  -- Error: Index out of bounds (Ada uses 1-based indexing)
 ```
 
 #### **✅ Fix**
 
 ```ada
 S: String := "Hello";
-Put_Line(S(1));  -- First character is at index 1
+Put(S(1));  -- First character is at index 1
 ```
 
 #### **Why It Matters**
@@ -798,11 +799,11 @@ Ada allows **overloading** (multiple subprograms with the same name but differen
 
 ```ada
 procedure Print(X: Integer);
-procedure Print(X: Float);
+procedure Print(X: Long_Integer);
 
 procedure Main is
 begin
-   Print(5);  -- Ambiguous: Is 5 an Integer or Float?
+   Print(5);  -- Ambiguous: Is 5 an Integer or a Long_Integer?
 end Main;
 ```
 
@@ -810,7 +811,7 @@ end Main;
 
 ```ada
 procedure Print_Integer(X: Integer);
-procedure Print_Float(X: Float);
+procedure Print_Long(X: Long_Integer);
 
 procedure Main is
 begin
@@ -919,7 +920,7 @@ end Main;
 
 ### **5. Using `null` Incorrectly**
 
-In Ada, `null` is a **statement** (not a value). It is used as a **placeholder** for empty blocks.
+In Ada, `null` is the **empty statement** (a placeholder for empty blocks) and the value of an **empty access (pointer)**; it is **not** a value of `Integer` or other non-access types.
 
 #### **❌ LLM Mistake**
 
@@ -1040,4 +1041,4 @@ end Divide;
 
 ## 🤝 **Contributing**
 
-Found a pitfall not covered here? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls) to add your insights!
+Found a pitfall not covered here? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls) to add your insights!

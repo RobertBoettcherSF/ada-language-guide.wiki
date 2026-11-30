@@ -165,7 +165,7 @@ If you have an existing Ada project, you can integrate Alire into it:
 
 ## **8. Example: Using a Crate**
 
-Let’s create a project that uses the `Ada.Text_IO` crate (included in the standard library) and a third-party crate like `AUnit`.
+Let’s create a project that uses `Ada.Text_IO` (from the standard library, no crate needed) and a third-party crate like `AUnit`.
 
 1. **Create a new project:**
   ```bash
@@ -176,30 +176,59 @@ Let’s create a project that uses the `Ada.Text_IO` crate (included in the stan
   ```bash
    alr with aunit
   ```
-3. **Edit `src/demo_project.adb`:**
+3. **Add a test package and edit `src/demo_project.adb`** (GNAT wants one unit per file, so this is three files):
   ```ada
-   with Ada.Text_IO; use Ada.Text_IO;
-   with AUnit.Test_Cases; use AUnit.Test_Cases;
-  
-   procedure Demo_Project is
-      type Simple_Test is new Test_Case with null record;
-      procedure Register_Tests (Test : in out Simple_Test) is
-      begin
-         Register_Routine (Test, Test_Example'Access, "Example test");
-      end Register_Tests;
-  
-      procedure Test_Example (Test : in out Test_Cases.Test_Case'Class) is
-      begin
-         Put_Line("Running a simple AUnit test!");
-      end Test_Example;
-  
-      Test_Suite : aliased Test_Suite;
-      Tests : Test_Cases.Test_Case_Access := new Simple_Test;
-   begin
-      Put_Line("Hello from Demo Project!");
-      Add_Test (Test_Suite'Access, Tests);
-      Run_Test_Suite (Test_Suite'Access);
-   end Demo_Project;
+  -- src/demo_tests.ads
+  with AUnit;            use AUnit;
+  with AUnit.Test_Cases; use AUnit.Test_Cases;
+
+  package Demo_Tests is
+     type Simple_Test is new Test_Case with null record;
+     overriding procedure Register_Tests (Test : in out Simple_Test);
+     overriding function Name (Test : Simple_Test) return Message_String;
+  end Demo_Tests;
+
+  -- src/demo_tests.adb
+  with Ada.Text_IO; use Ada.Text_IO;
+
+  package body Demo_Tests is
+     procedure Test_Example (Test : in out Test_Case'Class) is
+        pragma Unreferenced (Test);
+     begin
+        Put_Line ("Running a simple AUnit test!");
+     end Test_Example;
+
+     overriding procedure Register_Tests (Test : in out Simple_Test) is
+        use AUnit.Test_Cases.Registration;
+     begin
+        Register_Routine (Test, Test_Example'Access, "Example test");
+     end Register_Tests;
+
+     overriding function Name (Test : Simple_Test) return Message_String is
+       (Format ("Simple_Test"));
+  end Demo_Tests;
+
+  -- src/demo_project.adb
+  with Ada.Text_IO; use Ada.Text_IO;
+  with AUnit.Reporter.Text;
+  with AUnit.Run;
+  with AUnit.Test_Suites; use AUnit.Test_Suites;
+  with Demo_Tests;
+
+  procedure Demo_Project is
+     function Suite return Access_Test_Suite is
+        S : constant Access_Test_Suite := new Test_Suite;
+     begin
+        S.Add_Test (new Demo_Tests.Simple_Test);
+        return S;
+     end Suite;
+
+     procedure Run is new AUnit.Run.Test_Runner (Suite);
+     Reporter : AUnit.Reporter.Text.Text_Reporter;
+  begin
+     Put_Line ("Hello from Demo Project!");
+     Run (Reporter);
+  end Demo_Project;
   ```
 4. **Build and run:**
   ```bash
@@ -228,10 +257,10 @@ Let’s create a project that uses the `Ada.Text_IO` crate (included in the stan
 - [**Alire Documentation**](https://alire.ada.dev/): Official Alire documentation.
 - [**Alire Crate Catalog**](https://alire.ada.dev/crates): Browse available crates.
 - [**Alire GitHub Repository**](https://github.com/alire-project/alire): Source code and issue tracker.
-- [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide): Contribute or report issues.
+- [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide): Contribute or report issues.
 
 ---
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

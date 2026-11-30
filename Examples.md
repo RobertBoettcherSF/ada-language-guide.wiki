@@ -126,10 +126,10 @@ end Arithmetic;
 ```
 Enter first integer: 10
 Enter second integer: 3
-Sum: 13
-Difference: 7
-Product: 30
-Quotient: 3.33333E+00
+Sum:  13
+Difference:  7
+Product:  30
+Quotient:  3.33333E+00
 ```
 
 **Key Takeaways:**
@@ -253,7 +253,7 @@ end Subprograms;
 
 ```
 Enter a number: 4
- 4 squared = 16
+ 4 squared =  16
 ```
 
 **Key Takeaways:**
@@ -322,8 +322,8 @@ end Use_Math_Utils;
 ```
 Enter first number: 10
 Enter second number: 3
-Sum: 13
-Difference: 7
+Sum:  13
+Difference:  7
 ```
 
 **Key Takeaways:**
@@ -457,7 +457,7 @@ with Ada.Containers.Vectors;
 procedure Vector_Example is
    -- Define a vector of integers
    package Integer_Vectors is new Ada.Containers.Vectors(
-      Index_Type => Natural,
+      Index_Type => Positive,  -- first index 1, matching the loops below
       Element_Type => Integer
    );
    use Integer_Vectors;
@@ -480,10 +480,10 @@ begin
    end loop;
    
    -- Delete an element
-   V.Delete(2);  -- Delete the second element (20)
+   V.Delete(3);  -- Delete the third element (20)
    
    -- Print after deletion
-   Put_Line("After deleting element 2:");
+   Put_Line("After deleting element 3:");
    for I in 1 .. Integer(Length(V)) loop
       Put_Line(Integer'Image(Element(V, I)));
    end loop;
@@ -498,8 +498,9 @@ Vector elements:
  10
  20
  30
-After deleting element 2:
+After deleting element 3:
  5
+ 10
  30
 ```
 
@@ -521,13 +522,15 @@ After deleting element 2:
 ```ada
 -- File: calendar_example.adb
 with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Calendar; use Ada.Calendar;
 with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
+with Ada.Calendar.Time_Zones; use Ada.Calendar.Time_Zones;
 
 procedure Calendar_Example is
    Now: Time := Clock;  -- Current time
 begin
    -- Use Image to format the entire time as a string
-   Put_Line("Current date and time: " & Image(Now));
+   Put_Line("Current date and time: " & Image(Now, Time_Zone => UTC_Time_Offset));  -- local time (default is UTC)
 end Calendar_Example;
 ```
 
@@ -605,15 +608,21 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Task_Communication is
    -- Task type with an entry
-   task type Printer;
+   task type Printer is
+      entry Print(Message: String);
+   end Printer;
    
    -- Task body
    task body Printer is
    begin
       loop
-         accept Print(Message: String) do
-            Put_Line("Printing: " & Message);
-         end Print;
+         select
+            accept Print(Message: String) do
+               Put_Line("Printing: " & Message);
+            end Print;
+         or
+            terminate;  -- lets the program finish
+         end select;
       end loop;
    end Printer;
    
@@ -655,9 +664,10 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Protected_Object_Example is
    -- Protected counter
    protected type Counter is
-      Value: Integer := 0;
       procedure Increment;
       function Get return Integer;
+   private
+      Value: Integer := 0;  -- data must be in the private part
    end Counter;
    
    protected body Counter is
@@ -721,11 +731,11 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Producer_Consumer is
    -- Protected buffer
    protected type Buffer is
-      Data: String(1 .. 10);
-      Length: Integer := 0;
-      
       entry Append(Char: Character);
       entry Take(Char: out Character);
+   private
+      Data: String(1 .. 10);
+      Length: Integer := 0;
    end Buffer;
    
    protected body Buffer is
@@ -750,7 +760,7 @@ procedure Producer_Consumer is
    task Producer;
    task body Producer is
    begin
-      for C in 'A' .. 'Z' loop
+      for C in Character range 'A' .. 'Z' loop
          B.Append(C);
          delay 0.1;  -- Simulate work
       end loop;
@@ -761,17 +771,14 @@ procedure Producer_Consumer is
    task body Consumer is
       Char: Character;
    begin
-      loop
+      for I in 1 .. 26 loop  -- one Take per produced letter
          B.Take(Char);
          Put_Line("Consumed: " & Char);
       end loop;
-   exception
-      when others =>
-         null;  -- Exit on buffer errors
    end Consumer;
 
 begin
-   delay 3.0;  -- Wait for producer and consumer to finish
+   null;  -- the main program waits for both tasks to finish
 end Producer_Consumer;
 ```
 
@@ -899,7 +906,9 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure LLM_Tasking is
    -- Declare a task type with a clear name
-   task type Greeter;
+   task type Greeter is
+      entry Greet(Name: String);
+   end Greeter;
    
    -- Task body with explicit accept statement
    task body Greeter is
@@ -907,9 +916,13 @@ procedure LLM_Tasking is
       -- This task will print a greeting when its entry is called
       loop
          -- Accept a call to the Greet entry
-         accept Greet(Name: String) do
-            Put_Line("Hello, " & Name & "!");
-         end Greet;
+         select
+            accept Greet(Name: String) do
+               Put_Line("Hello, " & Name & "!");
+            end Greet;
+         or
+            terminate;  -- lets the program finish
+         end select;
       end loop;
    end Greeter;
    
@@ -991,4 +1004,4 @@ ada-examples/
 
 ## 🤝 **Contributing**
 
-Found a mistake or have additional examples? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls) to share your examples!
+Found a mistake or have additional examples? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls) to share your examples!

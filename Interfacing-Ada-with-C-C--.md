@@ -70,6 +70,7 @@ void increment(int *x) {
 
 ```ada
 with Interfaces.C; use Interfaces.C;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Call_C_Function is
    -- Declare the C function
@@ -85,7 +86,8 @@ procedure Call_C_Function is
      External_Name => "increment";
 
    -- Variables
-   A, B : int := 5 and 10;
+   A : int := 5;
+   B : int := 10;
    Result : int;
    X : aliased int := 20;
 begin
@@ -106,7 +108,7 @@ end Call_C_Function;
 gcc -c math_utils.c -o math_utils.o
 
 # Compile Ada code with C binding
-gnatmake call_c_function.adb math_utils.o
+gnatmake call_c_function.adb -largs math_utils.o
 
 # Run the program
 ./call_c_function
@@ -128,6 +130,7 @@ To call an **Ada subprogram from C**, follow these steps:
 
 ```ada
 with Interfaces.C; use Interfaces.C;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Ada_Procedure (X : int) with
    Export,
@@ -196,6 +199,7 @@ Ada provides **predefined types** in the `Interfaces.C` package to match C types
 
 ```ada
 with Interfaces.C; use Interfaces.C;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Type_Mapping_Example is
    C_Int : int := 42;
@@ -392,7 +396,7 @@ with Interfaces.C.Strings; use Interfaces.C.Strings;
 procedure Memory_Example is
    -- Allocate a C string
    C_Str : chars_ptr := New_String ("Hello");
-
+begin
    -- Use the C string
    -- (e.g., pass to a C function)
 
@@ -411,6 +415,7 @@ When interfacing with C, **errors** (e.g., null pointers, invalid inputs) must b
 
 ```ada
 with Interfaces.C; use Interfaces.C;
+with Interfaces.C.Strings; use Interfaces.C.Strings;  -- chars_ptr, Null_Ptr, Free
 
 procedure Error_Handling_Example is
    -- Declare a C function that may return NULL
@@ -488,6 +493,7 @@ extern "C" {
 
 ```ada
 with Interfaces.C; use Interfaces.C;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Call_Cpp_Function is
    -- Declare the wrapped C++ function
@@ -510,7 +516,7 @@ end Call_Cpp_Function;
 g++ -c cpp_utils.cpp -o cpp_utils.o
 
 # Compile Ada code with C++ object
-gnatmake call_cpp_function.adb cpp_utils.o -lstdc++
+gnatmake call_cpp_function.adb -largs cpp_utils.o -lstdc++
 
 # Run the program
 ./call_cpp_function
@@ -532,6 +538,7 @@ To call Ada from C++, you must:
 
 ```ada
 with Interfaces.C; use Interfaces.C;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Ada_For_Cpp (X : int) with
    Export,
@@ -637,7 +644,8 @@ with Interfaces.C; use Interfaces.C;
 
 procedure Point_Class_Example is
    -- Define a C pointer type for the Point class
-   type Point_Ptr is access all void with
+   type Point is limited null record;  -- opaque C++ object (Ada has no "void")
+   type Point_Ptr is access all Point with
      Convention => C;
 
    -- Declare the C++ wrapper functions
@@ -714,29 +722,34 @@ end Mangled_Name_Example;
 ```ada
 with Interfaces.C; use Interfaces.C;
 with Interfaces.C.Strings; use Interfaces.C.Strings;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure SQLite_Example is
+   -- Opaque handle type (sqlite3 *)
+   type Sqlite3 is limited null record;
+   type Sqlite3_Access is access all Sqlite3 with Convention => C;
+
    -- Declare SQLite functions
-   function SQLite3_Open (Filename : chars_ptr; DB : access void) return int with
+   function SQLite3_Open (Filename : chars_ptr; DB : access Sqlite3_Access) return int with
      Import,
      Convention => C,
      External_Name => "sqlite3_open";
 
-   function SQLite3_Close (DB : access void) return int with
+   function SQLite3_Close (DB : Sqlite3_Access) return int with
      Import,
      Convention => C,
      External_Name => "sqlite3_close";
 
    -- Open a database
-   DB : access void;
+   DB : aliased Sqlite3_Access;  -- sqlite3_open writes the handle here (sqlite3 **)
    Filename : chars_ptr := New_String ("test.db");
    Result : int;
 begin
-   Result := SQLite3_Open (Filename, DB);
+   Result := SQLite3_Open (Filename, DB'Access);
    if Result = 0 then
       Put_Line ("Database opened successfully");
       -- Use the database...
-      SQLite3_Close (DB);
+      Result := SQLite3_Close (DB);  -- a function result cannot be ignored
    else
       Put_Line ("Failed to open database");
    end if;
@@ -782,10 +795,12 @@ extern "C" {
 ```ada
 with Interfaces.C; use Interfaces.C;
 with Interfaces.C.Strings; use Interfaces.C.Strings;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure OpenCV_Example is
    -- Define a C pointer type for OpenCV images
-   type CV_Image is access all void with
+   type CV_Image_Object is limited null record;  -- opaque (Ada has no "void")
+   type CV_Image is access all CV_Image_Object with
      Convention => C;
 
    -- Declare the OpenCV wrapper functions
@@ -961,4 +976,4 @@ end OpenCV_Example;
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue! If you have additional examples, tools, or best practices for interfacing Ada with C/C++, feel free to share them.
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue! If you have additional examples, tools, or best practices for interfacing Ada with C/C++, feel free to share them.

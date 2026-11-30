@@ -78,12 +78,13 @@ The **Ravenscar profile** is a **subset of Ada** designed for **high-integrity r
 
 #### **Enabling Ravenscar**
 
-Add the following to your project file (`my_project.gpr`):
+Ravenscar is enabled with `pragma Profile (Ravenscar);` (or by using a Ravenscar runtime such as `light-tasking-*`). To apply the pragma to the whole project, add this to your project file (`my_project.gpr`):
 
 ```ada
-package Compiler is
-   for Default_Switches ("Ada") use ("-gnatN", "-gnatX"); -- Enable Ravenscar
-end Compiler;
+package Builder is
+   -- gnat.adc contains: pragma Profile (Ravenscar);
+   for Global_Configuration_Pragmas use "gnat.adc";
+end Builder;
 ```
 
 ---
@@ -101,10 +102,9 @@ end Compiler;
 #### **Example: SPARK for Embedded**
 
 ```ada
-with SPARK; use SPARK;
-
 procedure Safe_Divide (A, B : Integer; Result : out Integer) with
-  Pre  => B /= 0,
+  SPARK_Mode,
+  Pre  => B /= 0 and then not (A = Integer'First and B = -1),
   Post => Result = A / B
 is
 begin
@@ -161,8 +161,8 @@ end Safe_Divide;
 1. **Write a simple Ada program** (`blink.adb`):
   ```ada
    with Ada.Real_Time; use Ada.Real_Time;
-   with HAL; use HAL;
-  
+   with Board_LED; use Board_LED;  -- your board support code (provides LED_Toggle)
+
    procedure Blink is
       Period : Time_Span := Milliseconds (500);
       Next   : Time := Clock + Period;
@@ -191,16 +191,16 @@ end Safe_Divide;
   ```ada
    project Blink is
       for Target use "arm-eabi";
-      for Runtime ("Ada") use "ravenscar-zfp";
+      for Runtime ("Ada") use "light-tasking-stm32f4";
       for Source_Dirs use ("src");
       for Object_Dir use "obj";
       for Exec_Dir use "bin";
       for Main use ("blink.adb");
-  
+
       package Compiler is
          for Default_Switches ("Ada") use ("-mcpu=cortex-m4", "-mthumb");
       end Compiler;
-  
+
       package Linker is
          for Default_Switches ("Ada") use ("-TSTM32F407VGTx_FLASH.ld", "-Wl,--gc-sections");
       end Linker;
@@ -271,10 +271,10 @@ _ada_init:
 
 Use a **HAL** to interact with hardware (e.g., GPIO, UART, SPI). For ARM Cortex-M, you can use:
 
-- [**STM32 Ada HAL**](https://github.com/Componolit/Ada_STM32) (for STM32 microcontrollers).
+- [**Ada_Drivers_Library**](https://github.com/AdaCore/Ada_Drivers_Library) STM32 drivers (for STM32 microcontrollers).
 - [**Ada\_Drivers\_Library**](https://github.com/AdaCore/Ada_Drivers_Library) (for various embedded platforms).
 
-#### **Example: Blinking an LED with STM32 HAL**
+#### **Example: Blinking an LED with Ada_Drivers_Library (STM32)**
 
 ```ada
 with STM32.Device; use STM32.Device;
@@ -287,11 +287,15 @@ procedure Blink is
    Next    : Time := Clock + Period;
 begin
    -- Configure LED pin as output
-   Configure_IO (LED_Pin, Output_Mode);
+   Enable_Clock (LED_Pin);
+   Configure_IO (LED_Pin, (Mode        => Mode_Out,
+                           Resistors   => Floating,
+                           Output_Type => Push_Pull,
+                           Speed       => Speed_2MHz));
 
    loop
       -- Toggle LED
-      Toggle_IO (LED_Pin);
+      Toggle (LED_Pin);
       delay until Next;
       Next := Next + Period;
    end loop;
@@ -397,21 +401,51 @@ My_Buffer : Buffer;
 If dynamic allocation is required, use **custom storage pools** to control memory usage:
 
 ```ada
-with Ada.Containers.Doubly_Linked_Lists;
-with System.Storage_Pools;
+with System; use System;
+with System.Storage_Pools; use System.Storage_Pools;
+with System.Storage_Elements; use System.Storage_Elements;
 
 procedure Custom_Pool_Example is
-   type My_Pool is new System.Storage_Pools.Root_Storage_Pool_With_Subpools;
-   Pool : aliased My_Pool;
+   -- A simple fixed-size arena pool (memory is never freed)
+   type Arena_Pool is new Root_Storage_Pool with record
+      Data : Storage_Array (1 .. 1_024);
+      Top  : Storage_Offset := 0;
+   end record;
+
+   overriding procedure Allocate
+     (Pool : in out Arena_Pool; Addr : out Address;
+      Size, Alignment : Storage_Count);
+   overriding procedure Deallocate
+     (Pool : in out Arena_Pool; Addr : Address;
+      Size, Alignment : Storage_Count) is null;
+   overriding function Storage_Size (Pool : Arena_Pool) return Storage_Count is
+     (Pool.Data'Length);
+
+   procedure Allocate
+     (Pool : in out Arena_Pool; Addr : out Address;
+      Size, Alignment : Storage_Count)
+   is
+      Base  : constant Integer_Address := To_Integer (Pool.Data'Address);
+      Next  : Integer_Address := Base + Integer_Address (Pool.Top);
+      Align : constant Integer_Address := Integer_Address (Alignment);
+   begin
+      Next := (Next + Align - 1) / Align * Align;  -- round up
+      if Next - Base + Integer_Address (Size) > Pool.Data'Length then
+         raise Storage_Error;
+      end if;
+      Addr := To_Address (Next);
+      Pool.Top := Storage_Offset (Next - Base) + Size;
+   end Allocate;
+
+   Pool : Arena_Pool;
 
    -- Allocate from the custom pool
-   type My_Integer_Access is access Integer;
-   pragma Storage_Pool (Pool);
+   type My_Integer_Access is access Integer with Storage_Pool => Pool;
 
    X : My_Integer_Access := new Integer'(42);
 begin
    -- Use X
-   null;
+   X.all := X.all + 1;
 end Custom_Pool_Example;
 ```
 
@@ -488,12 +522,14 @@ GPIO_ODR := GPIO_ODR xor 16#00000020#;
 
 ### **C. Inline Assembly**
 
-For **low-level operations**, use **inline assembly** with `pragma Inline_Assembly`:
+For **low-level operations**, use **inline assembly** with GNAT's `System.Machine_Code.Asm`:
 
 ```ada
+with System.Machine_Code; use System.Machine_Code;
+
 procedure Enable_Interrupts is
 begin
-   pragma Inline_Assembly ("cpsie i"); -- Enable interrupts (ARM)
+   Asm ("cpsie i", Volatile => True); -- Enable interrupts (ARM)
 end Enable_Interrupts;
 ```
 
@@ -525,10 +561,14 @@ procedure Blink is
    Next    : Time := Clock + Period;
 begin
    -- Configure LED pin as output
-   Configure_IO (LED_Pin, Output_Mode);
+   Enable_Clock (LED_Pin);
+   Configure_IO (LED_Pin, (Mode        => Mode_Out,
+                           Resistors   => Floating,
+                           Output_Type => Push_Pull,
+                           Speed       => Speed_2MHz));
 
    loop
-      Toggle_IO (LED_Pin);
+      Toggle (LED_Pin);
       delay until Next;
       Next := Next + Period;
    end loop;
@@ -540,7 +580,7 @@ end Blink;
 ```ada
 project Blink is
    for Target use "arm-eabi";
-   for Runtime ("Ada") use "ravenscar-zfp";
+   for Runtime ("Ada") use "light-tasking-stm32f4";
    for Source_Dirs use ("src");
    for Object_Dir use "obj";
    for Exec_Dir use "bin";
@@ -629,14 +669,14 @@ st-flash write bin/blink.elf 0x08000000
 
 - [**Adacore Embedded Ada**](https://www.adacore.com/embedded): Official Adacore embedded resources.
 - [**GNAT Embedded Documentation**](https://docs.adacore.com/gnat_ugn-docs/html/gnat_ugn/gnat_ugn/embedded_systems.html): GNAT Embedded user guide.
-- [**STM32 Ada HAL**](https://github.com/Componolit/Ada_STM32): Ada library for STM32 microcontrollers.
+- [**Ada_Drivers_Library**](https://github.com/AdaCore/Ada_Drivers_Library): includes drivers for STM32 microcontrollers.
 - [**Ada\_Drivers\_Library**](https://github.com/AdaCore/Ada_Drivers_Library): Ada drivers for embedded platforms.
 - [**Ravenscar Profile Documentation**](https://www.adacore.com/uploads/tech-papers/Ravenscar-Profile.pdf): Guide to the Ravenscar profile.
 - [**SPARK for Embedded**](https://www.adacore.com/sparkpro/embedded): SPARK for high-assurance embedded systems.
-- [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide): Contribute or report issues.
+- [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide): Contribute or report issues.
 
 ---
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

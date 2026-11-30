@@ -309,10 +309,10 @@ If you’re using [**VSCode with the CodeLLDB extension**](Ada-in-VSCode:-Extens
 - [**GDB Documentation**](https://www.gnu.org/software/gdb/documentation/): Official GDB manual.
 - [**GNAT User’s Guide: Debugging**](https://docs.adacore.com/gnat_ugn-docs/html/gnat_ugn/gnat_ugn/debugging.html): Ada-specific debugging tips.
 - [**Debugging with GDB and Ada (Adacore)**](https://www.adacore.com/uploads/presentations/debugging%20with%20gdb%20and%20ada.pdf): Presentation on debugging Ada.
-- [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide): Contribute or report issues.
+- [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide): Contribute or report issues.
 
 ---
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

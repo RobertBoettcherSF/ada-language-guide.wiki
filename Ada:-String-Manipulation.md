@@ -133,10 +133,10 @@ S3 : String := S1 & " " & S2;  -- "Hello World"
 | **`Trim`**                       | Remove leading/trailing spaces.           | `Trim(S, Both)`          |
 | **`Head`**                       | Get the first `N` characters.             | `Head(S, 3)`             |
 | **`Tail`**                       | Get the last `N` characters.              | `Tail(S, 3)`             |
-| **`Slice`**                      | Extract a substring.                      | `Slice(S, 2, 4)`         |
+| **slice** (built in)             | Extract a substring.                      | `S(2 .. 4)`              |
 | **`Insert`**                     | Insert a string into another.             | `Insert(S, 2, "XX")`     |
 | **`Delete`**                     | Delete a substring.                       | `Delete(S, 2, 4)`        |
-| **`Replace`**                    | Replace a substring.                      | `Replace(S, 2, 4, "XX")` |
+| **`Replace_Slice`**              | Replace a substring.                      | `Replace_Slice(S, 2, 4, "XX")` |
 | **`Overwrite`**                  | Overwrite a substring.                    | `Overwrite(S, 2, "XX")`  |
 
 
@@ -145,33 +145,35 @@ S3 : String := S1 & " " & S2;  -- "Hello World"
 ### **Example: Using `Ada.Strings.Fixed`**
 
 ```ada
+with Ada.Strings; use Ada.Strings;  -- Both
 with Ada.Strings.Fixed; use Ada.Strings.Fixed;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Fixed_String_Example is
-   S : String := "  Hello World  ";
-begin
+   -- Fixed strings cannot change length, so each result is a new constant
    -- Trim leading/trailing spaces
-   S := Trim(S, Both);
+   S : constant String := Trim("  Hello World  ", Both);
+begin
    Put_Line("Trimmed: '" & S & "'");  -- "Hello World"
 
    -- Find substring
    Put_Line("Index of 'World': " & Integer'Image(Index(S, "World")));  -- 7
 
-   -- Extract substring
-   Put_Line("Slice: '" & Slice(S, 7, 11) & "'");  -- "World"
+   -- Extract substring (a slice)
+   Put_Line("Slice: '" & S(7 .. 11) & "'");  -- "World"
 
-   -- Replace substring
-   S := Replace(S, 7, 11, "Ada");
-   Put_Line("Replaced: '" & S & "'");  -- "Hello Ada"
-
-   -- Insert substring
-   S := Insert(S, 6, " ");
-   Put_Line("Inserted: '" & S & "'");  -- "Hello  Ada"
-
-   -- Delete substring
-   S := Delete(S, 6, 6);
-   Put_Line("Deleted: '" & S & "'");  -- "Hello Ada"
+   declare
+      -- Replace substring
+      R : constant String := Replace_Slice(S, 7, 11, "Ada");
+      -- Insert substring (before position 6)
+      I : constant String := Insert(R, 6, " ");
+      -- Delete substring
+      D : constant String := Delete(I, 6, 6);
+   begin
+      Put_Line("Replaced: '" & R & "'");  -- "Hello Ada"
+      Put_Line("Inserted: '" & I & "'");  -- "Hello  Ada"
+      Put_Line("Deleted: '" & D & "'");  -- "Hello Ada"
+   end;
 end Fixed_String_Example;
 ```
 
@@ -206,11 +208,11 @@ S : Bounded_String;
 | **`To_String`**         | Convert `Bounded_String` to `String`. | `To_String(S)`               |
 | **`Length`**            | Get the current length.               | `Length(S)`                  |
 | **`Append`**            | Append a string.                      | `Append(S, "World")`         |
-| **`Prepend`**           | Prepend a string.                     | `Prepend(S, "Hello")`        |
+| **`"&"`**               | Prepend/concatenate.                  | `S := "Hello" & S`          |
 | **`Insert`**            | Insert a string.                      | `Insert(S, 2, "XX")`         |
 | **`Delete`**            | Delete a substring.                   | `Delete(S, 2, 4)`            |
-| **`Replace`**           | Replace a substring.                  | `Replace(S, 2, 4, "XX")`     |
-| **`Slice`**             | Extract a substring.                  | `Slice(S, 2, 4)`             |
+| **`Replace_Slice`**     | Replace a substring.                  | `Replace_Slice(S, 2, 4, "XX")` |
+| **`Slice`**             | Extract a substring (as a `String`).  | `Slice(S, 2, 4)`             |
 | **`Trim`**              | Remove leading/trailing spaces.       | `Trim(S, Both)`              |
 
 
@@ -219,6 +221,7 @@ S : Bounded_String;
 ### **Example: Using `Ada.Strings.Bounded`**
 
 ```ada
+with Ada.Strings; use Ada.Strings;  -- Both
 with Ada.Strings.Bounded;
 with Ada.Text_IO; use Ada.Text_IO;
 
@@ -238,11 +241,11 @@ begin
    Put_Line("After append: '" & To_String(S) & "'");  -- "Hello World"
 
    -- Insert
-   Insert(S, 6, " Beautiful ");
+   Insert(S, 6, " Beautiful");
    Put_Line("After insert: '" & To_String(S) & "'");  -- "Hello Beautiful World"
 
    -- Replace
-   Replace(S, 6, 15, " Awesome");
+   Replace_Slice(S, 6, 15, " Awesome");
    Put_Line("After replace: '" & To_String(S) & "'");  -- "Hello Awesome World"
 
    -- Trim
@@ -279,11 +282,11 @@ S : Unbounded_String;
 | **`To_String`**           | Convert `Unbounded_String` to `String`. | `To_String(S)`                 |
 | **`Length`**              | Get the current length.                 | `Length(S)`                    |
 | **`Append`**              | Append a string.                        | `Append(S, "World")`           |
-| **`Prepend`**             | Prepend a string.                       | `Prepend(S, "Hello")`          |
+| **`"&"`**                 | Prepend/concatenate.                    | `S := "Hello" & S`            |
 | **`Insert`**              | Insert a string.                        | `Insert(S, 2, "XX")`           |
 | **`Delete`**              | Delete a substring.                     | `Delete(S, 2, 4)`              |
-| **`Replace`**             | Replace a substring.                    | `Replace(S, 2, 4, "XX")`       |
-| **`Slice`**               | Extract a substring.                    | `Slice(S, 2, 4)`               |
+| **`Replace_Slice`**       | Replace a substring.                    | `Replace_Slice(S, 2, 4, "XX")` |
+| **`Slice`**               | Extract a substring (as a `String`).    | `Slice(S, 2, 4)`               |
 | **`Trim`**                | Remove leading/trailing spaces.         | `Trim(S, Both)`                |
 | **`Head`**                | Get the first `N` characters.           | `Head(S, 3)`                   |
 | **`Tail`**                | Get the last `N` characters.            | `Tail(S, 3)`                   |
@@ -295,6 +298,7 @@ S : Unbounded_String;
 ### **Example: Using `Ada.Strings.Unbounded`**
 
 ```ada
+with Ada.Strings; use Ada.Strings;  -- Both
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO; use Ada.Text_IO;
 
@@ -306,19 +310,19 @@ begin
    Put_Line("After append: " & To_String(S));  -- "Hello World"
 
    -- Prepend
-   Prepend(S, "Greetings, ");
+   S := "Greetings, " & S;  -- there is no Prepend; use "&"
    Put_Line("After prepend: " & To_String(S));  -- "Greetings, Hello World"
 
    -- Insert
-   Insert(S, 11, " Beautiful");
+   Insert(S, 17, " Beautiful");  -- insert before position 17
    Put_Line("After insert: " & To_String(S));  -- "Greetings, Hello Beautiful World"
 
    -- Replace
-   Replace(S, 11, 20, " Awesome");
+   Replace_Slice(S, 17, 26, " Awesome");
    Put_Line("After replace: " & To_String(S));  -- "Greetings, Hello Awesome World"
 
    -- Slice
-   Put_Line("Slice: " & To_String(Slice(S, 1, 10)));  -- "Greetings"
+   Put_Line("Slice: " & Slice(S, 1, 9));  -- "Greetings" (Slice returns a String)
 
    -- Length
    Put_Line("Length: " & Integer'Image(Length(S)));
@@ -355,14 +359,14 @@ end Unbounded_String_Example;
 
 | Constant                                | Description              |
 | --------------------------------------- | ------------------------ |
-| **`Ada.Strings.Maps.Alphanumeric_Set`** | Letters and digits.      |
-| **`Ada.Strings.Maps.Letter_Set`**       | Letters (A-Z, a-z).      |
-| **`Ada.Strings.Maps.Digit_Set`**        | Digits (0-9).            |
-| **`Ada.Strings.Maps.Lower_Case_Set`**   | Lowercase letters (a-z). |
-| **`Ada.Strings.Maps.Upper_Case_Set`**   | Uppercase letters (A-Z). |
-| **`Ada.Strings.Maps.Basic_Set`**        | Basic Latin characters.  |
-| **`Ada.Strings.Maps.Control_Set`**      | Control characters.      |
-| **`Ada.Strings.Maps.Graphic_Set`**      | Printable characters.    |
+| **`Ada.Strings.Maps.Constants.Alphanumeric_Set`** | Letters and digits.      |
+| **`Ada.Strings.Maps.Constants.Letter_Set`**       | Letters (A-Z, a-z).      |
+| **`Ada.Strings.Maps.Constants.Decimal_Digit_Set`** | Digits (0-9).           |
+| **`Ada.Strings.Maps.Constants.Lower_Set`**        | Lowercase letters.       |
+| **`Ada.Strings.Maps.Constants.Upper_Set`**        | Uppercase letters.       |
+| **`Ada.Strings.Maps.Constants.Basic_Set`**        | Basic letters (no diacritics). |
+| **`Ada.Strings.Maps.Constants.Control_Set`**      | Control characters.      |
+| **`Ada.Strings.Maps.Constants.Graphic_Set`**      | Printable characters.    |
 
 
 ---
@@ -372,10 +376,10 @@ end Unbounded_String_Example;
 
 | Constant                        | Description                   |
 | ------------------------------- | ----------------------------- |
-| **`Ada.Strings.Maps.To_Lower`** | Convert to lowercase.         |
-| **`Ada.Strings.Maps.To_Upper`** | Convert to uppercase.         |
-| **`Ada.Strings.Maps.To_Basic`** | Convert to basic Latin.       |
-| **`Ada.Strings.Maps.Identity`** | Identity mapping (no change). |
+| **`Ada.Strings.Maps.Constants.Lower_Case_Map`** | Convert to lowercase.         |
+| **`Ada.Strings.Maps.Constants.Upper_Case_Map`** | Convert to uppercase.         |
+| **`Ada.Strings.Maps.Constants.Basic_Map`**      | Remove diacritics.            |
+| **`Ada.Strings.Maps.Identity`**                 | Identity mapping (no change). |
 
 
 ---
@@ -387,8 +391,8 @@ end Unbounded_String_Example;
 | ------------------ | ---------------------------------------- | ----------------------------- |
 | **`Is_In`**        | Check if a character is in a set.        | `Is_In('A', Upper_Case_Set)`  |
 | **`To_Set`**       | Create a character set from a string.    | `To_Set("AEIOU")`             |
-| **`To_Mapping`**   | Create a mapping from a function.        | `To_Mapping(To_Upper'Access)` |
-| **`Translate`**    | Apply a mapping to a string.             | `Translate(S, To_Upper)`      |
+| **`To_Mapping`**   | Create a mapping from two sequences.     | `To_Mapping("abc", "ABC")`   |
+| **`Translate`**    | Apply a mapping to a string.             | `Translate(S, Upper_Case_Map)` |
 | **`Is_Subset`**    | Check if one set is a subset of another. | `Is_Subset(Set1, Set2)`       |
 | **`Union`**        | Combine two sets.                        | `Union(Set1, Set2)`           |
 | **`Intersection`** | Get the intersection of two sets.        | `Intersection(Set1, Set2)`    |
@@ -402,17 +406,18 @@ end Unbounded_String_Example;
 ```ada
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings.Maps; use Ada.Strings.Maps;
+with Ada.Strings.Maps.Constants; use Ada.Strings.Maps.Constants;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Maps_Example is
    S : Unbounded_String := To_Unbounded_String("Hello World 123!");
 begin
    -- Convert to uppercase
-   S := Translate(S, To_Upper);
+   S := Translate(S, Upper_Case_Map);
    Put_Line("Uppercase: " & To_String(S));  -- "HELLO WORLD 123!"
 
    -- Convert to lowercase
-   S := Translate(S, To_Lower);
+   S := Translate(S, Lower_Case_Map);
    Put_Line("Lowercase: " & To_String(S));  -- "hello world 123!"
 
    -- Check if characters are alphanumeric
@@ -506,6 +511,9 @@ For **formatted output**, use `Ada.Text_IO.Put` with width and alignment:
 
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Integer_Text_IO; use Ada.Integer_Text_IO;
+with Ada.Float_Text_IO; use Ada.Float_Text_IO;
+with Ada.Strings.Fixed; use Ada.Strings.Fixed;
 
 procedure Formatted_Output is
    S : String := "Hello";
@@ -514,17 +522,17 @@ procedure Formatted_Output is
 begin
    -- Right-aligned string (width 10)
    Put("String: ");
-   Put(S, Width => 10);
+   Put(Tail(S, 10));  -- Text_IO.Put has no Width for strings; Tail pads on the left
    New_Line;
 
-   -- Left-aligned integer (width 5)
+   -- Right-aligned integer (width 5)
    Put("Integer: ");
    Put(I, Width => 5);
    New_Line;
 
    -- Float with precision (Fore=3, Aft=2)
    Put("Float: ");
-   Put(F, Fore => 3, Aft => 2);
+   Put(F, Fore => 3, Aft => 2, Exp => 0);  -- Exp => 0: no exponent
    New_Line;
 end Formatted_Output;
 ```
@@ -538,6 +546,7 @@ For **custom formatting**, use string operations from `Ada.Strings.Fixed` or `Ad
 ```ada
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings; use Ada.Strings;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Custom_Formatting is
    Name : Unbounded_String := To_Unbounded_String("Alice");
@@ -572,9 +581,8 @@ end Custom_Formatting;
 
 | Function                            | Description                     | Example                  |
 | ----------------------------------- | ------------------------------- | ------------------------ |
-| **`Replace`**                       | Replace a substring.            | `Replace(S, 2, 4, "XX")` |
-| **`Ada.Strings.Fixed.Replace`**     | Replace in a fixed string.      | `Replace(S, 2, 4, "XX")` |
-| **`Ada.Strings.Unbounded.Replace`** | Replace in an unbounded string. | `Replace(S, 2, 4, "XX")` |
+| **`Ada.Strings.Fixed.Replace_Slice`**     | Replace in a fixed string (returns a new string). | `Replace_Slice(S, 2, 4, "XX")` |
+| **`Ada.Strings.Unbounded.Replace_Slice`** | Replace in an unbounded string.  | `Replace_Slice(S, 2, 4, "XX")` |
 
 
 ---
@@ -598,7 +606,7 @@ begin
    loop
       Pos := Index(S, "Hello");
       exit when Pos = 0;
-      Replace(S, Pos, Pos + 4, "Hi");
+      Replace_Slice(S, Pos, Pos + 4, "Hi");
    end loop;
    Put_Line("After replace: " & To_String(S));  -- "Hi World, Hi Ada"
 end Find_And_Replace;
@@ -626,9 +634,9 @@ begin
    loop
       End_Pos := Index(S, Delimiter, Start);
       if End_Pos = 0 then
-         Token := Slice(S, Start, Length(S));
+         Token := Unbounded_Slice(S, Start, Length(S));
       else
-         Token := Slice(S, Start, End_Pos - 1);
+         Token := Unbounded_Slice(S, Start, End_Pos - 1);
       end if;
       Put_Line("Token: " & To_String(Token));
       Start := End_Pos + Delimiter'Length;
@@ -686,17 +694,18 @@ Use **`Ada.Strings.Maps`** for case conversion:
 ```ada
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings.Maps; use Ada.Strings.Maps;
+with Ada.Strings.Maps.Constants; use Ada.Strings.Maps.Constants;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Case_Conversion is
    S : Unbounded_String := To_Unbounded_String("Hello World");
 begin
    -- Convert to uppercase
-   S := Translate(S, To_Upper);
+   S := Translate(S, Upper_Case_Map);
    Put_Line("Uppercase: " & To_String(S));  -- "HELLO WORLD"
 
    -- Convert to lowercase
-   S := Translate(S, To_Lower);
+   S := Translate(S, Lower_Case_Map);
    Put_Line("Lowercase: " & To_String(S));  -- "hello world"
 end Case_Conversion;
 ```
@@ -712,6 +721,7 @@ Use **`Ada.Strings.Maps`** to validate strings (e.g., check if a string is alpha
 ```ada
 with Ada.Strings; use Ada.Strings;
 with Ada.Strings.Maps; use Ada.Strings.Maps;
+with Ada.Strings.Maps.Constants; use Ada.Strings.Maps.Constants;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Validate_String is
@@ -769,13 +779,14 @@ end Wide_String_Example;
 Use **`Ada.Strings.Wide_Maps`** and **`Ada.Strings.Wide_Wide_Maps`** for Unicode character sets:
 
 ```ada
-with Ada.Strings.Wide_Maps; use Ada.Strings.Wide_Maps;
+with Ada.Strings.Wide_Fixed; use Ada.Strings.Wide_Fixed;
+with Ada.Strings.Wide_Maps.Wide_Constants; use Ada.Strings.Wide_Maps.Wide_Constants;
 
 procedure Wide_Maps_Example is
    WS : Wide_String := "Bonjour 123!";
 begin
    -- Convert to uppercase
-   WS := Translate(WS, To_Upper);
+   WS := Translate(WS, Upper_Case_Map);
 end Wide_Maps_Example;
 ```
 
@@ -835,9 +846,9 @@ begin
    loop
       End_Pos := Index(Input, Delimiter, Start);
       if End_Pos = 0 then
-         Token := Slice(Input, Start, Length(Input));
+         Token := Unbounded_Slice(Input, Start, Length(Input));
       else
-         Token := Slice(Input, Start, End_Pos - 1);
+         Token := Unbounded_Slice(Input, Start, End_Pos - 1);
       end if;
       Put_Line("Token: " & To_String(Token));
       Start := End_Pos + Delimiter'Length;
@@ -886,6 +897,7 @@ end String_Builder;
 ```ada
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings.Maps; use Ada.Strings.Maps;
+with Ada.Strings.Maps.Constants; use Ada.Strings.Maps.Constants;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Palindrome_Checker is
@@ -896,7 +908,7 @@ begin
    -- Remove non-alphanumeric characters and convert to lowercase
    for C of To_String(S) loop
       if Is_In(C, Alphanumeric_Set) then
-         Append(Clean_S, To_String(Translate(To_Unbounded_String(String'(C)), To_Lower)));
+         Append(Clean_S, Value(Lower_Case_Map, C));
       end if;
    end loop;
 
@@ -945,6 +957,7 @@ end Word_Reversal;
 ```ada
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings; use Ada.Strings;
+with Ada.Strings.Maps; use Ada.Strings.Maps;  -- Character_Set
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure String_Tokenizer is
@@ -955,7 +968,7 @@ procedure String_Tokenizer is
 begin
    loop
       -- Skip delimiters
-      while Start <= Length(S) and Is_In(Element(S, Start), Delimiters) loop
+      while Start <= Length(S) and then Is_In(Element(S, Start), Delimiters) loop
          Start := Start + 1;
       end loop;
 
@@ -965,11 +978,11 @@ begin
 
       -- Find end of token
       End_Pos := Start;
-      while End_Pos <= Length(S) and not Is_In(Element(S, End_Pos), Delimiters) loop
+      while End_Pos <= Length(S) and then not Is_In(Element(S, End_Pos), Delimiters) loop
          End_Pos := End_Pos + 1;
       end loop;
 
-      Token := Slice(S, Start, End_Pos - 1);
+      Token := Unbounded_Slice(S, Start, End_Pos - 1);
       Put_Line("Token: " & To_String(Token));
 
       Start := End_Pos + 1;
@@ -1031,7 +1044,7 @@ A: Use the `&` operator for `String` or `Append` for `Unbounded_String`/`Bounded
 
 ### **Q: How do I convert a string to uppercase/lowercase?**
 
-A: Use `Ada.Strings.Maps.Translate` with `To_Upper` or `To_Lower`.
+A: Use `Translate` (from `Ada.Strings.Fixed` or `Ada.Strings.Unbounded`) with `Upper_Case_Map` or `Lower_Case_Map` from `Ada.Strings.Maps.Constants`, or `Ada.Characters.Handling.To_Upper`.
 
 ### **Q: How do I check if a string contains a substring?**
 
@@ -1039,11 +1052,11 @@ A: Use `Index(S, Substring) /= 0`.
 
 ### **Q: How do I split a string by a delimiter?**
 
-A: Use `Index` and `Slice` in a loop (see **String Splitting** example).
+A: Use `Index` and `Unbounded_Slice` in a loop (see **String Splitting** example).
 
 ### **Q: How do I replace all occurrences of a substring?**
 
-A: Use `Replace` in a loop (see **Find and Replace** example).
+A: Use `Replace_Slice` in a loop (see **Find and Replace** example).
 
 ### **Q: How do I convert a number to a string?**
 
@@ -1076,7 +1089,7 @@ A: Use `Ada.Strings.Maps` to check if all characters are digits:
 ```ada
 Is_Numeric : Boolean := True;
 for C of S loop
-   if not Is_In(C, Digit_Set) then
+   if not Is_In(C, Decimal_Digit_Set)  -- from Ada.Strings.Maps.Constants then
       Is_Numeric := False;
       exit;
    end if;

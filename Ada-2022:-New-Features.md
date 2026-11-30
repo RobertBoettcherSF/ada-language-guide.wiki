@@ -52,7 +52,7 @@ Ada 2022 **expands and refines** its support for **contract-based programming**,
 
 ### **A. Subtype Predicates as Contracts**
 
-In Ada 2022, **subtype predicates** can now be used as **contracts** for functions and procedures. This allows for **more expressive and reusable** specifications.
+Since Ada 2012, **subtype predicates** can be used as **contracts** for functions and procedures. This allows for **more expressive and reusable** specifications.
 
 #### **Example: Subtype Predicates as Contracts**
 
@@ -71,35 +71,38 @@ function Square (X : Positive_Integer) return Positive_Integer with
 
 ### **B. Contract Cases**
 
-**Contract cases** allow you to **specify different contracts** for a subprogram based on **dynamic conditions**. This is useful for **overloaded subprograms** or **generic units** where the contract depends on the input.
+**Contract cases** (the GNAT/SPARK aspect `Contract_Cases`, not part of standard Ada 2022) allow you to **specify different contracts** for a subprogram based on **dynamic conditions**. This is useful for **overloaded subprograms** or **generic units** where the contract depends on the input.
 
 #### **Example: Contract Cases**
 
 ```ada
+-- Contract_Cases is a GNAT/SPARK aspect (not part of the Ada 2022 standard)
 function Process (X : Integer) return Integer with
-   Pre =>
-      (case X < 0 => X > -100 |
-       case X >= 0 => X < 100),
-   Post => Process'Result = (if X < 0 then -X else X);
+   Pre => X > -100 and X < 100,
+   Contract_Cases =>
+     (X < 0  => Process'Result = -X,
+      X >= 0 => Process'Result = X);
 ```
 
 ---
 
 ### **C. Ghost Code in Contracts**
 
-**Ghost code** is **code that is only used for verification** (e.g., in SPARK) and does not affect the runtime behavior of the program. Ada 2022 **formalizes ghost code** and allows it to be used in **contracts and assertions**.
+**Ghost code** is **code that is only used for verification** (e.g., in SPARK) and does not affect the runtime behavior of the program. GNAT and SPARK support it through the **`Ghost` aspect** (not part of the Ada standard); ghost entities may be used in **contracts and assertions**.
 
 #### **Example: Ghost Code**
 
 ```ada
 function Add (A, B : Integer) return Integer with
-   Pre => A > 0 and B > 0,
+   Pre => A > 0 and B > 0 and A <= Integer'Last - B,
    Post => Add'Result = A + B
 is
-   Result : Integer := A + B;
+   Result : constant Integer := A + B;
+   -- Ghost code: only used for verification (GNAT/SPARK aspect Ghost);
+   -- it is removed when assertions are disabled
+   Old_A : constant Integer := A with Ghost;
 begin
-   -- Ghost code: Only used for verification
-   pragma Assert (Result > A and Result > B);
+   pragma Assert (Result > Old_A and Result > B);
    return Result;
 end Add;
 ```
@@ -108,25 +111,33 @@ end Add;
 
 ### **D. Contract Inheritance**
 
-Ada 2022 introduces **contract inheritance**, allowing **derived types** to **inherit and extend** the contracts of their parent types.
+Since Ada 2012, **class-wide contracts** (`Pre'Class`, `Post'Class`, `Type_Invariant'Class`) are **inherited** by derived types, which may weaken preconditions and strengthen postconditions.
 
 #### **Example: Contract Inheritance**
 
 ```ada
-type Base is tagged private with
-   Invariant => Base in 1..100;
+package Contracts is
+   type Base is tagged private with
+      Type_Invariant'Class => Value (Base) in 1 .. 200;
 
-procedure Process (X : in out Base) with
-   Pre => X in 1..50,
-   Post => X in 51..100;
+   function Value (X : Base) return Integer;
 
-type Derived is new Base with
-   Invariant => Derived in 1..200;
+   procedure Process (X : in out Base) with
+      Pre'Class  => Value (X) in 1 .. 50,
+      Post'Class => Value (X) in 51 .. 200;
 
--- Derived inherits the contract from Base
-procedure Process (X : in out Derived) with
-   Pre => X in 1..100,  -- Extends the parent's precondition
-   Post => X in 101..200; -- Extends the parent's postcondition
+   type Derived is new Base with private;
+
+   -- Derived inherits the class-wide contracts of Base
+   overriding procedure Process (X : in out Derived) with
+      Pre'Class  => Value (X) in 1 .. 100,   -- OR-ed with the parent's precondition
+      Post'Class => Value (X) in 101 .. 200; -- AND-ed with the parent's postcondition
+private
+   type Base is tagged record
+      V : Integer := 1;
+   end record;
+   type Derived is new Base with null record;
+end Contracts;
 ```
 
 ---
@@ -142,11 +153,11 @@ Ada 2022 **significantly enhances** its support for **parallelism and concurrenc
 #### **Example: Parallel Loop**
 
 ```ada
--- Process an array in parallel
+-- Process an array in parallel (Ada 2022 syntax; GNAT 14 does not
+-- implement parallel loops yet)
 procedure Process_Array (Arr : in out Integer_Array) is
 begin
-   for I in Arr'Range loop
-      pragma Loop_Optimization (Parallel); -- Enable parallel execution
+   parallel for I in Arr'Range loop
       Arr(I) := Arr(I) * 2;
    end loop;
 end Process_Array;
@@ -156,11 +167,11 @@ end Process_Array;
 
 ### **B. Tasking Improvements**
 
-Ada 2022 introduces **several improvements to tasking**, including:
+Single task declarations like the one below have existed since Ada 83. Ada 2022's tasking additions are mainly:
 
-- **Simplified task creation** with **inline task declarations**.
-- **Better support for task termination** and **error handling**.
-- **Enhanced synchronization** with **new protected object features**.
+- **Parallel blocks and loops** (see above).
+- The **Jorvik** tasking profile (a less restrictive Ravenscar).
+- **Atomic operations** packages (see below).
 
 #### **Example: Inline Task Declaration**
 
@@ -190,13 +201,19 @@ Ada 2022 introduces **atomic types** to support **lock-free concurrent programmi
 #### **Example: Atomic Operations**
 
 ```ada
--- Declare an atomic integer
-Counter : Atomic_Integer := 0;
+with System.Atomic_Operations.Integer_Arithmetic;
+
+-- Declare an atomic integer type and instantiate the Ada 2022 operations
+type Atomic_Integer is new Integer with Atomic;
+package Atomic_Int_Ops is
+   new System.Atomic_Operations.Integer_Arithmetic (Atomic_Integer);
+
+Counter : aliased Atomic_Integer := 0;
 
 -- Increment the counter atomically
 procedure Increment is
 begin
-   Atomic.Fetch_Add (Counter, 1);
+   Atomic_Int_Ops.Atomic_Add (Counter, 1);
 end Increment;
 ```
 
@@ -204,12 +221,12 @@ end Increment;
 
 ### **D. Distributed Tasking**
 
-Ada 2022 enhances support for **distributed tasking**, allowing tasks to **communicate across different machines** or **nodes** in a distributed system.
+Ada 2022 does not add distributed tasking: distribution has been covered by the **Distributed Systems Annex** (Annex E) since Ada 95 and needs a partition communication subsystem such as PolyORB. The task below is an ordinary, local task.
 
 #### **Example: Distributed Tasking**
 
 ```ada
--- Define a distributed task type
+-- An ordinary task type (distribution itself is handled by Annex E)
 task type Distributed_Task is
    entry Start (Node : String);
 end Distributed_Task;
@@ -222,20 +239,20 @@ begin
    end Start;
 end Distributed_Task;
 
--- Create and start a distributed task
-Task : Distributed_Task;
-Task.Start ("Node1");
+-- Create and start a task ("task" is a reserved word)
+Worker : Distributed_Task;
+Worker.Start ("Node1");
 ```
 
 ---
 
 ## **6. Container Libraries**
 
-Ada 2022 introduces **built-in container libraries**, providing **standardized, type-safe, and efficient** implementations of common data structures.
+The standard **container library** (since Ada 2005, extended in Ada 2012 and Ada 2022) provides **standardized, type-safe, and efficient** implementations of common data structures.
 
 ### **A. Standard Containers**
 
-The following **container types** are now part of the Ada standard library:
+The following **container types** are part of the Ada standard library:
 
 - **Vectors** (dynamic arrays)
 - **Doubly Linked Lists**
@@ -247,6 +264,7 @@ The following **container types** are now part of the Ada standard library:
 
 ```ada
 with Ada.Containers.Vectors;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Vector_Example is
    package Integer_Vectors is new Ada.Containers.Vectors (Index_Type => Natural, Element_Type => Integer);
@@ -260,8 +278,8 @@ begin
    Vec.Append (-5);
 
    -- Iterate over the vector
-   for I in 1 .. Vec.Length loop
-      Put_Line ("Element " & Integer'Image (I) & ": " & Integer'Image (Vec.Element (I)));
+   for I in Vec.First_Index .. Vec.Last_Index loop
+      Put_Line ("Element " & Natural'Image (I) & ": " & Integer'Image (Vec.Element (I)));
    end loop;
 end Vector_Example;
 ```
@@ -270,12 +288,13 @@ end Vector_Example;
 
 ### **B. Container Iterators**
 
-Ada 2022 introduces **iterators** for containers, making it easier to **traverse and manipulate** container elements.
+Ada 2012 introduced **iterators** for containers (`for E of Container`), making it easier to **traverse and manipulate** container elements.
 
 #### **Example: Using Iterators**
 
 ```ada
 with Ada.Containers.Vectors;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Iterator_Example is
    package Integer_Vectors is new Ada.Containers.Vectors (Index_Type => Natural, Element_Type => Integer);
@@ -306,6 +325,7 @@ Ada 2022 allows you to **initialize containers** using **aggregate syntax**, sim
 
 ```ada
 with Ada.Containers.Vectors;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Aggregate_Example is
    package Integer_Vectors is new Ada.Containers.Vectors (Index_Type => Natural, Element_Type => Integer);
@@ -314,8 +334,8 @@ procedure Aggregate_Example is
    -- Initialize a vector with an aggregate
    Vec : Vector := [42, 100, -5];
 begin
-   for I in 1 .. Vec.Length loop
-      Put_Line (Integer'Image (Vec.Element (I)));
+   for E of Vec loop
+      Put_Line (Integer'Image (E));
    end loop;
 end Aggregate_Example;
 ```
@@ -328,25 +348,27 @@ Ada 2022 introduces **several enhancements to the type system**, making it more 
 
 ### **A. Conditional Expressions in Types**
 
-You can now use **conditional expressions** in **type definitions**, allowing for **more dynamic and context-dependent** types.
+**Conditional expressions** (Ada 2012) can be used in **static expressions**, for example in the bounds of a type or subtype.
 
 #### **Example: Conditional Type Definition**
 
 ```ada
--- Define a type based on a condition
-type Dynamic_Integer (Sign : Boolean) is range
-   (if Sign then -100 .. -1 else 1 .. 100);
+-- A discriminant cannot select a range, but conditional expressions
+-- (Ada 2012) may appear in static bounds:
+Signed : constant Boolean := False;
+
+subtype Dynamic_Integer is Integer range
+   (if Signed then -100 else 1) .. (if Signed then -1 else 100);
 
 -- Usage
-Positive : Dynamic_Integer (Sign => False) := 50;
-Negative : Dynamic_Integer (Sign => True) := -50;
+Value : Dynamic_Integer := 50;
 ```
 
 ---
 
 ### **B. Anonymous Access Types**
 
-Ada 2022 **simplifies the use of access types** by allowing **anonymous access types** in more contexts, reducing the need for explicit type declarations.
+Since Ada 2005, **anonymous access types** are allowed in more contexts (such as function results), reducing the need for explicit type declarations.
 
 #### **Example: Anonymous Access Types**
 
@@ -366,7 +388,7 @@ Put_Line (Ptr.all'Image);
 
 ### **C. Type Inference for Access Parameters**
 
-Ada 2022 improves **type inference** for **access parameters**, making it easier to work with **pointers and references**.
+**Access parameters** (since Ada 95) accept `'Access` of any aliased object of the designated type, without a named access type.
 
 #### **Example: Type Inference for Access Parameters**
 
@@ -389,21 +411,23 @@ end;
 
 ### **D. Static Expressions in Types**
 
-Ada 2022 allows **static expressions** in **type definitions**, enabling **compile-time computations** for types.
+Ada 2022 adds **static expression functions** (aspect `Static`), whose calls can be used in **static expressions** such as type bounds.
 
 #### **Example: Static Expressions in Types**
 
 ```ada
--- Define a type with a static expression
-type Static_Array is array (1 .. 10) of Integer with
-   Static_Predicate => Static_Array'Length = 10;
+-- Ada 2022 static expression function: usable in static contexts
+function Square (X : Integer) return Integer is (X * X) with Static;
+
+-- The bound is computed at compile time
+type Static_Array is array (1 .. Square (3)) of Integer;  -- 9 elements
 ```
 
 ---
 
 ## **8. Expression Functions**
 
-Ada 2022 introduces **expression functions**, which allow you to **define simple functions** in a **single expression**, similar to lambda functions in other languages.
+Ada 2012 introduced **expression functions**, which allow you to **define simple functions** in a **single expression**, similar to lambda functions in other languages.
 
 ### **Example: Expression Functions**
 
@@ -432,7 +456,7 @@ procedure Example is
    procedure Double_Elements is
       function Double (X : Integer) return Integer is (X * 2);
    begin
-      for I in 1 .. Vec.Length loop
+      for I in Vec.First_Index .. Vec.Last_Index loop
          Vec.Replace_Element (I, Double (Vec.Element (I)));
       end loop;
    end Double_Elements;
@@ -445,7 +469,7 @@ end Example;
 
 ## **9. Aspects and Pragmas**
 
-Ada 2022 introduces **new aspects and pragmas** to provide **additional control and flexibility** over program behavior.
+Aspects (Ada 2012) and implementation-defined pragmas provide **additional control and flexibility** over program behavior.
 
 ### **A. Aspect Specifications**
 
@@ -454,10 +478,10 @@ Ada 2022 introduces **new aspects and pragmas** to provide **additional control 
 #### **Example: Aspect Specifications**
 
 ```ada
--- Specify an aspect for a procedure
+-- Specify aspects for a procedure (SPARK flow contracts)
 procedure My_Procedure with
    Global => (In_Out => My_Variable),
-   Depends => (My_Procedure =>+ My_Variable)
+   Depends => (My_Variable =>+ null)  -- new value depends on the old one
 is
 begin
    My_Variable := My_Variable + 1;
@@ -468,20 +492,20 @@ end My_Procedure;
 
 ### **B. New Pragmas**
 
-Ada 2022 introduces **new pragmas** for **optimization, debugging, and verification**.
+GNAT provides **implementation-defined pragmas** for **optimization, debugging, and verification**, such as `Loop_Optimize`.
 
 #### **Example: New Pragmas**
 
 ```ada
--- Use pragma to optimize a loop for parallelism
-procedure Parallel_Loop is
-   Arr : array (1 .. 100) of Integer;
+-- GNAT-specific pragma: ask the optimizer to vectorize a loop
+procedure Vector_Loop is
+   Arr : array (1 .. 100) of Integer := (others => 1);
 begin
    for I in Arr'Range loop
-      pragma Loop_Optimization (Parallel); -- Enable parallel execution
+      pragma Loop_Optimize (Vector);
       Arr(I) := Arr(I) * 2;
    end loop;
-end Parallel_Loop;
+end Vector_Loop;
 ```
 
 ---
@@ -492,7 +516,7 @@ Ada 2022 **improves interoperability** with **C, C++, and other languages**, mak
 
 ### **A. Improved C Interoperability**
 
-Ada 2022 introduces **new features** for **interfacing with C**, including **better support for C macros and inline functions**.
+Interfacing with C uses the `Import`/`Convention` aspects (Ada 2012 syntax for the older pragmas); Ada 2022 adds no special support for C macros or inline functions.
 
 #### **Example: Interfacing with C**
 
@@ -511,7 +535,7 @@ Result : Integer := C_Function (42);
 
 ### **B. C++ Interoperability**
 
-Ada 2022 **enhances support for C++ interoperability**, allowing Ada to **call and be called by C++ code**.
+GNAT supports **C++ interoperability** through the implementation-defined `CPP` convention (not part of the Ada standard).
 
 #### **Example: Interfacing with C++**
 
@@ -532,42 +556,43 @@ Result : Integer := Cpp_Function (42);
 
 ### **A. Enhanced String Handling**
 
-Ada 2022 introduces **new string types and operations**, making it easier to **manipulate and work with strings**.
+Ada 2022 extends **`'Image` to all types** (records, arrays, ...) and lets you customize it with the `Put_Image` aspect. There are no `Split`/`Join` operations on `String`.
 
 #### **Example: New String Operations**
 
 ```ada
--- Use new string operations
-S : String := "Hello, Ada 2022!";
+-- Ada 2022: 'Image works for any type, including records and arrays
+type Point is record
+   X, Y : Integer;
+end record;
 
--- Split the string into words
-Words : String_Vector := S.Split (' ');
+P : constant Point := (X => 1, Y => 2);
 
--- Join the words with a delimiter
-Joined : String := Words.Join ("-");
+S : constant String := P'Image;  -- "(X =>  1, Y =>  2)" (GNAT may break lines)
 ```
 
 ---
 
 ### **B. Enhanced Array Handling**
 
-Ada 2022 introduces **new array operations**, such as **slicing, concatenation, and filtering**.
+Slicing and concatenation have always been part of Ada; Ada 2022 adds **square-bracket array aggregates** (including `[]` for an empty array).
 
 #### **Example: Array Slicing**
 
 ```ada
--- Define an array
-Arr : array (1 .. 10) of Integer := (1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+-- Define an array type (bracket aggregates are new in Ada 2022)
+type Int_Array is array (Positive range <>) of Integer;
+Arr : Int_Array := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
--- Slice the array
-Slice : array (1 .. 5) of Integer := Arr (1 .. 5);
+-- Slice the array (slices have always existed in Ada)
+Slice : Int_Array := Arr (1 .. 5);
 ```
 
 ---
 
 ### **C. Enhanced Exception Handling**
 
-Ada 2022 improves **exception handling** with **new features** for **catching and propagating exceptions**.
+Exception handling is essentially unchanged in Ada 2022; `raise ... with "message"` dates from Ada 2005.
 
 #### **Example: Enhanced Exception Handling**
 
@@ -596,12 +621,12 @@ Ada 2022 introduces **new features for generic programming**, including **more f
 -- Define a generic package with default parameters
 generic
    type T is private;
-   with function "+" (Left, Right : T) return T is < >;
+   with function "+" (Left, Right : T) return T is <>;  -- default actual: the visible "+"
 package My_Package is
    -- Package body
 end My_Package;
 
--- Instantiate the package with a default parameter
+-- Instantiate the package; "+" is taken by default
 package Int_Package is new My_Package (T => Integer);
 ```
 
@@ -612,16 +637,16 @@ package Int_Package is new My_Package (T => Integer);
 
 | **Feature**                    | **Ada 2012**                           | **Ada 2022**                                                             | **Improvement**                                        |
 | ------------------------------ | -------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------ |
-| **Contract-Based Programming** | Basic support for pre/post conditions. | Enhanced with **contract cases, ghost code, and inheritance**.           | More expressive and flexible contracts.                |
-| **Parallelism**                | Limited support for tasking.           | **Parallel loops, atomic types, distributed tasking**.                   | Better support for multi-core and distributed systems. |
-| **Containers**                 | No built-in containers.                | **Standard container libraries** (vectors, lists, hash tables, etc.).    | More convenient and type-safe data structures.         |
-| **Type System**                | Basic type system.                     | **Conditional expressions, anonymous access types, static expressions**. | More flexible and expressive types.                    |
-| **Expression Functions**       | Not available.                         | **Supported**.                                                           | Simpler syntax for small functions.                    |
-| **Interoperability**           | Basic C interoperability.              | **Improved C/C++ interoperability**.                                     | Easier integration with other languages.               |
-| **String Handling**            | Basic string operations.               | **Enhanced string operations** (split, join, etc.).                      | More convenient string manipulation.                   |
-| **Array Handling**             | Basic array operations.                | **Enhanced array operations** (slicing, filtering, etc.).                | More powerful array manipulation.                      |
-| **Exception Handling**         | Basic exception handling.              | **Enhanced exception handling**.                                         | More flexible and robust error handling.               |
-| **Generic Programming**        | Basic generic support.                 | **More flexible generic parameters and defaults**.                       | Easier to write reusable generic code.                 |
+| **Contract-Based Programming** | Pre/Post, predicates, type invariants, class-wide contracts. | **`Global` aspect**, `Default_Initial_Condition`, `Stable_Properties`. | More precise contracts.                |
+| **Parallelism**                | Tasks and protected objects.           | **Parallel blocks and loops**, Jorvik profile, `System.Atomic_Operations`. | Better support for multi-core systems. |
+| **Containers**                 | Full container library (since 2005).   | **Container aggregates**, stable views, bounded indefinite holders.     | More convenient data structures.       |
+| **Type System**                | Expression functions, conditional expressions. | **Static expression functions**, user-defined literals.        | More compile-time computation.         |
+| **Expression Functions**       | Introduced in Ada 2012.                | **Declare expressions**, delta aggregates, `@` target name.             | Shorter, clearer expressions.          |
+| **Interoperability**           | `Import`/`Export`/`Convention` aspects. | Mostly unchanged.                                                      | —                                      |
+| **String Handling**            | `'Image` for scalars only.             | **`'Image` for all types**, `Put_Image`, `Ada.Strings.Text_Buffers`.     | Easier debugging output.               |
+| **Array Handling**             | Parenthesized aggregates.              | **`[ ]` aggregates**, iterated component associations.                  | Clearer aggregates.                    |
+| **Exception Handling**         | Unchanged since Ada 2005.              | Unchanged.                                                             | —                                      |
+| **Generic Programming**        | Formal defaults with `is <>`.          | Mostly unchanged.                                                      | —                                      |
 
 
 ---
@@ -716,28 +741,27 @@ procedure Ada_2022_Example is
    subtype Positive_Integer is Integer with
      Dynamic_Predicate => Positive_Integer > 0;
 
-   -- Define a parallel loop
+   -- Square every element (iterating by reference with "of")
    procedure Process_Array (Arr : in out Integer_Vectors.Vector) is
    begin
-      for I in 1 .. Arr.Length loop
-         pragma Loop_Optimization (Parallel); -- Enable parallel execution
-         Arr.Replace_Element (I, Square (Arr.Element (I)));
+      for E of Arr loop
+         E := Square (E);
       end loop;
    end Process_Array;
 
    Vec : Integer_Vectors.Vector := [1, 2, 3, 4, 5];
 begin
    Put_Line ("Original vector:");
-   for I in 1 .. Vec.Length loop
-      Put_Line (Integer'Image (Vec.Element (I)));
+   for E of Vec loop
+      Put_Line (Integer'Image (E));
    end loop;
 
-   -- Process the vector in parallel
+   -- Process the vector
    Process_Array (Vec);
 
    Put_Line ("Squared vector:");
-   for I in 1 .. Vec.Length loop
-      Put_Line (Integer'Image (Vec.Element (I)));
+   for E of Vec loop
+      Put_Line (Integer'Image (E));
    end loop;
 end Ada_2022_Example;
 ```
@@ -758,4 +782,4 @@ end Ada_2022_Example;
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue! If you have additional examples or use cases for Ada 2022 features, feel free to share them.
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue! If you have additional examples or use cases for Ada 2022 features, feel free to share them.

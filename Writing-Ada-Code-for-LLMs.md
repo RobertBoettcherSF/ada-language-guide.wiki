@@ -63,6 +63,7 @@ This guide provides **best practices, patterns, and strategies** for writing Ada
 **❌ Hard for LLMs:**
 
 ```ada
+-- (Not even legal Ada: an array component cannot be an anonymous record)
 type Complex_Type is array (1..10) of record
    Id : Integer range 1..100;
    Data : String(1..50);
@@ -343,7 +344,7 @@ end Task_B;
 -- Simple producer-consumer pattern with a protected buffer
 protected Buffer is
    procedure Add(Item : Integer);
-   function Remove return Integer;
+   entry Remove(Item : out Integer);  -- blocks while the buffer is empty
 private
    Items : array(1..10) of Integer;
    Count : Integer := 0;
@@ -362,7 +363,7 @@ Task body Consumer is
    Item : Integer;
 begin
    for I in 1..10 loop
-      Item := Buffer.Remove;
+      Buffer.Remove(Item);
       Put_Line("Consumed: " & Integer'Image(Item));
    end loop;
 end Consumer;
@@ -411,8 +412,9 @@ end Incrementer;
 
 ```ada
 -- Dynamic task creation (hard for LLMs to manage)
-Task_Type : access Task;
-Dynamic_Task : Task_Type := new Task;
+task type Worker;
+type Worker_Access is access Worker;
+Dynamic_Task : Worker_Access := new Worker;
 ```
 
 **✅ LLM-Friendly:**
@@ -677,35 +679,35 @@ end record;
 -- Builder type
 package Config_Builder is
    type Builder is private;
-   procedure Set_Timeout(Builder : in out Builder; Value : Integer);
-   procedure Set_Retries(Builder : in out Builder; Value : Integer);
-   procedure Set_Verbose(Builder : in out Builder; Value : Boolean);
-   function Build return Config;
+   procedure Set_Timeout(B : in out Builder; Value : Integer);
+   procedure Set_Retries(B : in out Builder; Value : Integer);
+   procedure Set_Verbose(B : in out Builder; Value : Boolean);
+   function Build(B : Builder) return Config;
 private
    type Builder is record
-      Config : Config;
+      Cfg : Config;
    end record;
 end Config_Builder;
 
 package body Config_Builder is
-   procedure Set_Timeout(Builder : in out Builder; Value : Integer) is
+   procedure Set_Timeout(B : in out Builder; Value : Integer) is
    begin
-      Builder.Config.Timeout := Value;
+      B.Cfg.Timeout := Value;
    end Set_Timeout;
 
-   procedure Set_Retries(Builder : in out Builder; Value : Integer) is
+   procedure Set_Retries(B : in out Builder; Value : Integer) is
    begin
-      Builder.Config.Retries := Value;
+      B.Cfg.Retries := Value;
    end Set_Retries;
 
-   procedure Set_Verbose(Builder : in out Builder; Value : Boolean) is
+   procedure Set_Verbose(B : in out Builder; Value : Boolean) is
    begin
-      Builder.Config.Verbose := Value;
+      B.Cfg.Verbose := Value;
    end Set_Verbose;
 
-   function Build return Config is
+   function Build(B : Builder) return Config is
    begin
-      return Builder.Config;
+      return B.Cfg;
    end Build;
 end Config_Builder;
 
@@ -754,22 +756,35 @@ gnatcheck -P my_project.gpr
 **✅ Example (AUnit):**
 
 ```ada
+with AUnit; use AUnit;
 with AUnit.Test_Cases; use AUnit.Test_Cases;
 
 package Math_Tests is
    type Test is new Test_Case with null record;
-   procedure Register_Tests(T : in out Test);
+   overriding procedure Register_Tests(T : in out Test);
+   overriding function Name(T : Test) return Message_String;
 private
    procedure Test_Add(T : in out Test_Case'Class);
 end Math_Tests;
 
+with AUnit.Assertions; use AUnit.Assertions;
+with Math_Operations;
+
 package body Math_Tests is
    procedure Register_Tests(T : in out Test) is
+      use AUnit.Test_Cases.Registration;
    begin
-      T.Add_Test("Test Add", Test_Add'Access);
+      Register_Routine(T, Test_Add'Access, "Test Add");
    end Register_Tests;
 
+   function Name(T : Test) return Message_String is
+      pragma Unreferenced (T);
+   begin
+      return Format("Math Tests");
+   end Name;
+
    procedure Test_Add(T : in out Test_Case'Class) is
+      pragma Unreferenced (T);
       Result : Integer;
    begin
       Result := Math_Operations.Add(2, 3);
@@ -907,19 +922,19 @@ end Check_Counter;
   > "Write an Ada function to sort an array of integers."
 2. **First Output:**
   ```ada
-   procedure Sort(Array : in out Integer_Array) is
+   procedure Sort(Arr : in out Integer_Arr) is
    begin
-      -- Incorrect implementation
-      for I in Array'Range loop
-         for J in I..Array'Last loop
-            if Array(I) > Array(J) then
-               Swap(Array(I), Array(J));
+      -- Works, but O(n^2)
+      for I in Arr'Range loop
+         for J in I..Arr'Last loop
+            if Arr(I) > Arr(J) then
+               Swap(Arr(I), Arr(J));
             end if;
          end loop;
       end loop;
    end Sort;
   ```
-3. **Issue Found:** The sorting algorithm is **inefficient** (O(n²) bubble sort).
+3. **Issue Found:** The sorting algorithm is **inefficient** (O(n²) exchange sort).
 4. **Refined Prompt:**
   > "Rewrite the Ada sorting function to use **quicksort** instead of bubble sort. Ensure it is **correct and efficient**."
 
@@ -980,13 +995,16 @@ end Check_Counter;
 with Ada.Text_IO; use Ada.Text_IO;
 with Ada.Integer_Text_IO; use Ada.Integer_Text_IO;
 
+Buffer_Full : exception;
+type Int_Buffer is array (1 .. 100) of Integer;
+
 -- Stage 1: Reader
 protected Reader is
    procedure Read_From_File(Filename : String);
-   Entry Get_Next(Item : out Integer; Success : out Boolean);
+   procedure Get_Next(Item : out Integer; Success : out Boolean);
 private
    File : File_Type;
-   Buffer : array(1..100) of Integer;
+   Buffer : Int_Buffer;
    Head, Tail : Integer := 1;
    Count : Integer := 0;
 end Reader;
@@ -999,7 +1017,7 @@ protected body Reader is
          if Count = 100 then
             raise Buffer_Full;
          end if;
-         Read(File, Buffer(Tail));
+         Get(File, Buffer(Tail));
          Tail := (Tail mod 100) + 1;
          Count := Count + 1;
       end loop;
@@ -1012,21 +1030,24 @@ protected body Reader is
          raise;
    end Read_From_File;
 
-   Entry Get_Next(Item : out Integer; Success : out Boolean) when Count > 0 is
+   procedure Get_Next(Item : out Integer; Success : out Boolean) is
    begin
-      Item := Buffer(Head);
-      Head := (Head mod 100) + 1;
-      Count := Count - 1;
-      Success := True;
+      Success := Count > 0;  -- non-blocking: False when drained
+      Item := 0;
+      if Success then
+         Item := Buffer(Head);
+         Head := (Head mod 100) + 1;
+         Count := Count - 1;
+      end if;
    end Get_Next;
 end Reader;
 
 -- Stage 2: Processor
 protected Processor is
    Entry Submit(Item : Integer);
-   Entry Get_Result(Item : out Integer; Success : out Boolean);
+   procedure Get_Result(Item : out Integer; Success : out Boolean);
 private
-   Buffer : array(1..100) of Integer;
+   Buffer : Int_Buffer;
    Head, Tail : Integer := 1;
    Count : Integer := 0;
 end Processor;
@@ -1039,12 +1060,15 @@ protected body Processor is
       Count := Count + 1;
    end Submit;
 
-   Entry Get_Result(Item : out Integer; Success : out Boolean) when Count > 0 is
+   procedure Get_Result(Item : out Integer; Success : out Boolean) is
    begin
-      Item := Buffer(Head);
-      Head := (Head mod 100) + 1;
-      Count := Count - 1;
-      Success := True;
+      Success := Count > 0;  -- non-blocking: False when drained
+      Item := 0;
+      if Success then
+         Item := Buffer(Head);
+         Head := (Head mod 100) + 1;
+         Count := Count - 1;
+      end if;
    end Get_Result;
 end Processor;
 
@@ -1054,7 +1078,7 @@ protected Writer is
    Entry Submit(Item : Integer);
 private
    File : File_Type;
-   Buffer : array(1..100) of Integer;
+   Buffer : Int_Buffer;
    Head, Tail : Integer := 1;
    Count : Integer := 0;
 end Writer;
@@ -1064,7 +1088,7 @@ protected body Writer is
    begin
       Create(File, Out_File, Filename);
       for I in 1..Count loop
-         Write(File, Buffer(I));
+         Put(File, Buffer(I));
          New_Line(File);
       end loop;
       Close(File);
@@ -1129,23 +1153,32 @@ end Pipeline_Demo;
 **LLM Output (Refined):**
 
 ```ada
--- Generic quicksort for any discrete type
-procedure Generic_Quicksort(Array : in out Arr) is
+-- Generic quicksort for any discrete element type
+generic
+   type Index_Type is range <>;
+   type Element_Type is (<>);
+   type Arr is array (Index_Type range <>) of Element_Type;
+procedure Generic_Quicksort(A : in out Arr);
+
+procedure Generic_Quicksort(A : in out Arr) is
+   -- 'Base so that Lo - 1 and P - 1 may step just outside Index_Type
+   subtype Index is Index_Type'Base;
+
    -- Local procedure to swap two elements
-   procedure Swap(I, J : Index_Type) is
-      Temp : Element_Type := Arr(I);
+   procedure Swap(I, J : Index) is
+      Temp : constant Element_Type := A(I);
    begin
-      Arr(I) := Arr(J);
-      Arr(J) := Temp;
+      A(I) := A(J);
+      A(J) := Temp;
    end Swap;
 
    -- Partition function
-   function Partition(Lo, Hi : Index_Type) return Index_Type is
-      Pivot : Element_Type := Arr(Hi);
-      I : Index_Type := Lo - 1;
+   function Partition(Lo, Hi : Index) return Index is
+      Pivot : constant Element_Type := A(Hi);
+      I : Index := Lo - 1;
    begin
       for J in Lo..Hi - 1 loop
-         if Arr(J) <= Pivot then
+         if A(J) <= Pivot then
             I := I + 1;
             Swap(I, J);
          end if;
@@ -1155,8 +1188,8 @@ procedure Generic_Quicksort(Array : in out Arr) is
    end Partition;
 
    -- Recursive quicksort
-   procedure Quicksort_Recursive(Lo, Hi : Index_Type) is
-      P : Index_Type;
+   procedure Quicksort_Recursive(Lo, Hi : Index) is
+      P : Index;
    begin
       if Lo < Hi then
          P := Partition(Lo, Hi);
@@ -1166,10 +1199,11 @@ procedure Generic_Quicksort(Array : in out Arr) is
    end Quicksort_Recursive;
 
 begin
-   Quicksort_Recursive(Array'First, Array'Last);
+   Quicksort_Recursive(A'First, A'Last);
 end Generic_Quicksort;
 
 -- Example usage with integers
+with Generic_Quicksort;
 procedure Sort_Integer_Array is
    type Int_Array is array(Positive range <>) of Integer;
    procedure Int_Quicksort is new Generic_Quicksort(
@@ -1211,6 +1245,7 @@ end Sort_Integer_Array;
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
 with GNAT.Sockets; use GNAT.Sockets;
+with Ada.Streams; use Ada.Streams;
 
 -- Protected logger for concurrent request logging
 protected Logger is
@@ -1225,23 +1260,31 @@ protected body Logger is
 end Logger;
 
 -- Task to handle a single client request
-Task type Request_Handler(Client : Socket_Type);
+-- (a socket cannot be a task discriminant, so it is passed via an entry)
+Task type Request_Handler is
+   Entry Start(S : Socket_Type);
+end Request_Handler;
+type Handler_Access is access Request_Handler;
 
 Task body Request_Handler is
-   Request : String(1..1024);
-   Last : Integer;
-   Response : String := "HTTP/1.1 200 OK" & ASCII.CR & ASCII.LF &
+   Client : Socket_Type;
+   Request : Stream_Element_Array(1..1024);
+   Last : Stream_Element_Offset;
+   Response : constant String := "HTTP/1.1 200 OK" & ASCII.CR & ASCII.LF &
                       "Content-Type: text/html" & ASCII.CR & ASCII.LF &
                       ASCII.CR & ASCII.LF &
                       "<html><body><h1>Hello from Ada!</h1></body></html>";
 begin
+   accept Start(S : Socket_Type) do
+      Client := S;
+   end Start;
    Logger.Log("Handling request from client");
    
    -- Read request (simplified)
    Receive_Socket(Client, Request, Last);
    
    -- Send response
-   Send_Socket(Client, Response);
+   String'Write(Stream(Client), Response);
    
    -- Close connection
    Close_Socket(Client);
@@ -1269,14 +1312,15 @@ begin
    
    -- Main loop
    loop
-      Accept_Socket(Server, Client);
+      Accept_Socket(Server, Client, Address);
       Logger.Log("New connection accepted");
       
-      -- Spawn a task to handle the client
+      -- Spawn a task to handle the client (allocated, so the loop
+      -- does not wait for it to finish)
       declare
-         Handler : Request_Handler(Client);
+         Handler : constant Handler_Access := new Request_Handler;
       begin
-         null; -- Task starts automatically
+         Handler.Start(Client);
       end;
    end loop;
 end Start_Server;
@@ -1412,7 +1456,7 @@ end Find_Max;
 **Issues to Fix:**
 
 1. The function assumes `Array(1)` exists (fails for empty arrays).
-2. No handling for arrays with all identical values.
+2. `Array` is a reserved word and cannot be used as a parameter name.
 3. Missing `Integer_Array` type definition.
 
 **Solution:**
@@ -1421,16 +1465,16 @@ end Find_Max;
 -- Define the array type
 type Integer_Array is array(Positive range <>) of Integer;
 
-procedure Find_Max(Array : in Integer_Array; Max : out Integer) is
+procedure Find_Max(Arr : in Integer_Array; Max : out Integer) is
 begin
-   if Array'Length = 0 then
+   if Arr'Length = 0 then
       raise Constraint_Error with "Array is empty";
    end if;
    
-   Max := Array(Array'First);
-   for I in Array'Range loop
-      if Array(I) > Max then
-         Max := Array(I);
+   Max := Arr(Arr'First);
+   for I in Arr'Range loop
+      if Arr(I) > Max then
+         Max := Arr(I);
       end if;
    end loop;
 end Find_Max;

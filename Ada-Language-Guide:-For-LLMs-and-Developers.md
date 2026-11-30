@@ -45,7 +45,7 @@ Already familiar? Jump to:
 - **Browse by Topic:** Use the sidebar or table of contents to explore sections.
 - **Search:** Use GitHub’s wiki search (top-right) to find specific terms (e.g., "tasking," "generics").
 - **Contribute:** See something missing or incorrect? [Contribute here](#-contributing)!
-- **Feedback:** Open an [issue](https://github.com/RobertBoettcher/ada-language-guide/issues) or [discussion](https://github.com/RobertBoettcher/ada-language-guide/discussions) to suggest improvements.
+- **Feedback:** Open an [issue](https://github.com/RobertBoettcherSF/ada-language-guide/issues) or [discussion](https://github.com/RobertBoettcherSF/ada-language-guide/discussions) to suggest improvements.
 
 ---
 
@@ -92,7 +92,7 @@ This wiki is **community-driven**! We welcome contributions from Ada enthusiasts
 
 ---
 ## 💬 **Feedback and Questions**
-Have questions or suggestions? Open a [discussion](https://github.com/RobertBoettcher/ada-language-guide/discussions) or [issue](https://github.com/RobertBoettcher/ada-language-guide/issues).
+Have questions or suggestions? Open a [discussion](https://github.com/RobertBoettcherSF/ada-language-guide/discussions) or [issue](https://github.com/RobertBoettcherSF/ada-language-guide/issues).
 
 ---
 > *"Ada: The language for when you need to get it right."*

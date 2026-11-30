@@ -135,7 +135,7 @@ The **Ravenscar profile** is a **subset of Ada** designed for **high-integrity r
 
 ```ada
 project Avionics_System is
-   for Runtime ("Ada") use "ravenscar-zfp"; -- Zero Footprint Ravenscar
+   for Runtime ("Ada") use "light-tasking-stm32f4"; -- Ravenscar tasking runtime (board-specific)
    for Source_Dirs use ("src");
    for Main use ("main.adb");
 end Avionics_System;
@@ -147,11 +147,11 @@ end Avionics_System;
 
 ```ada
 -- Example: SPARK function with pre/post conditions
-with SPARK; use SPARK;
+pragma SPARK_Mode (On);
 
 function Safe_Divide (A, B : Integer) return Integer with
-  Pre  => B /= 0,
-  Post => Safe_Divide'Result * B = A
+  Pre  => B /= 0 and then not (A = Integer'First and B = -1),
+  Post => Safe_Divide'Result = A / B  -- "* B = A" is false when B does not divide A
 is
 begin
    return A / B;
@@ -274,19 +274,17 @@ adacontrol -P my_project.gpr -config misra_adacontrol.cfg
 
 ```ada
 -- Example: SPARK-protected air data computation
-with SPARK; use SPARK;
+with Ada.Numerics.Elementary_Functions; use Ada.Numerics.Elementary_Functions;
 
 package Air_Data with SPARK_Mode is
    type Pressure is range 0 .. 2_000; -- hPa
    type Temperature is range -100 .. 100; -- Celsius
 
+   -- Pressures above 1013.25 hPa give a (legal) negative altitude
    function Compute_Altitude (P : Pressure) return Integer with
-     Pre  => P >= 0,
-     Post => Compute_Altitude'Result >= 0;
+     Pre => P in 1 .. 1_013;
 
-   function Compute_Airspeed (P : Pressure; T : Temperature) return Integer with
-     Pre  => P >= 0 and T >= -100,
-     Post => Compute_Airspeed'Result >= 0;
+   function Compute_Airspeed (P : Pressure; T : Temperature) return Integer;
 end Air_Data;
 
 package body Air_Data with SPARK_Mode is
@@ -297,7 +295,7 @@ package body Air_Data with SPARK_Mode is
 
    function Compute_Airspeed (P : Pressure; T : Temperature) return Integer is
    begin
-      return Integer (38.94 * Real (P) / Real (T + 273.15));
+      return Integer (38.94 * Float (P) / (Float (T) + 273.15));
    end Compute_Airspeed;
 end Air_Data;
 ```
@@ -468,4 +466,4 @@ end Air_Data;
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

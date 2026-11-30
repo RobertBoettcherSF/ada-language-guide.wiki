@@ -78,16 +78,16 @@ Ada has **\~70 reserved words** that **cannot** be used as identifiers. Examples
 
 ```ada
 -- Control structures
-if, then, else, elsif, end if, case, when, others, loop, exit, while
+if, then, else, elsif, case, when, others, loop, exit, while
 
 -- Declarations
 procedure, function, type, package, task, protected, generic, is, begin, end
 
--- Types and values
-Integer, Float, Boolean, True, False, null, new, access, in, out, in out
+-- Types and values (Integer, Float, Boolean, True, False are NOT reserved)
+null, new, access, in, out, range, record, array
 
 -- Others
-with, use, rename, exception, raise, pragma, private, limited, abstract
+with, use, renames, exception, raise, pragma, private, limited, abstract
 ```
 
 ---
@@ -634,9 +634,9 @@ type Point is record
 end record;
 
 -- Discriminated record (variant record)
-type Shape is (Circle, Square, Triangle);
-type Figure(Shape: Shape) is record
-   case Shape is
+type Shape_Kind is (Circle, Square, Triangle);
+type Figure(Kind: Shape_Kind) is record
+   case Kind is
       when Circle =>
          Radius: Float;
       when Square =>
@@ -673,6 +673,7 @@ Ada’s **access types** are similar to pointers in C/C++ but with **more safety
 ```ada
 -- Access type for Integer
 type Int_Ptr is access Integer;
+procedure Free is new Ada.Unchecked_Deallocation(Integer, Int_Ptr);
 
 -- Declare a pointer
 Ptr: Int_Ptr := new Integer'(42);  -- Allocate and initialize
@@ -738,7 +739,8 @@ package File_Manager is
    procedure Open(F: out File_Type; Name: String);
    procedure Close(F: in out File_Type);
 private
-   type File_Type is access File;
+   type File_Record;  -- completed in the package body
+   type File_Type is access File_Record;
 end File_Manager;
 ```
 
@@ -755,7 +757,7 @@ Ada supports **object-oriented programming** via **tagged types**.
 
 ```ada
 -- Tagged type (base class)
-type Shape is tagged;
+type Shape is abstract tagged null record;
 type Shape_Ptr is access Shape'Class;
 
 -- Derived types (subclasses)
@@ -774,7 +776,8 @@ S: Shape_Ptr := new Circle'(Radius => 5.0);
 **Example: Polymorphism**
 
 ```ada
--- Primitive operation (virtual function)
+-- Primitive operation (virtual function); declare it in the package spec
+-- right after type Shape, before Circle and Square are derived
 function Area(S: Shape) return Float is abstract;
 
 -- Override for Circle
@@ -957,9 +960,10 @@ Protected objects provide **thread-safe access** to shared data.
 
 ```ada
 protected type Counter is
-   Value: Integer := 0;
    procedure Increment;
    function Get return Integer;
+private
+   Value: Integer := 0;
 end Counter;
 
 protected body Counter is
@@ -993,12 +997,13 @@ Pragmas provide **compiler directives** for optimization, warnings, and other co
 pragma Warnings(Off, "*unused variable*");
 
 -- Optimize for speed
-pragma Optimize(Speed);
+pragma Optimize(Time);
 
 -- Assert a condition at runtime
 pragma Assert(Condition, "Message");
 
--- Restrict to Ravenscar Profile (for real-time systems)
+-- Restrict to Ravenscar Profile (for real-time systems;
+-- a configuration pragma: put it in gnat.adc or before the unit)
 pragma Profile(Ravenscar);
 ```
 
@@ -1157,7 +1162,7 @@ A, B: Integer := 5, 10;  -- Error: Comma not allowed
 A: Integer := 5;
 B: Integer := 10;  -- Separate declarations
 -- OR
-A, B: Integer := (5, 10);  -- Aggregate initialization
+A, B: Integer := 5;  -- One initial value, given to both A and B
 ```
 
 ---
@@ -1264,4 +1269,4 @@ Use this checklist to validate your Ada code:
 
 ## 🤝 **Contributing**
 
-Found a mistake or have additional syntax insights? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls) to share your knowledge!
+Found a mistake or have additional syntax insights? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls) to share your knowledge!

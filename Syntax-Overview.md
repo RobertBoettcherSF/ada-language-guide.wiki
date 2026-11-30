@@ -373,7 +373,8 @@ end Math_Utils;
 - **Import with `with`:**
   ```ada
   with Math_Utils; use Math_Utils;
-  
+  with Ada.Text_IO; use Ada.Text_IO;
+
   procedure Main is
   begin
      Put_Line("Square of 5:" & Integer'Image(Square(5)));
@@ -402,7 +403,7 @@ type Area is digits 10;
 function Calculate_Area(R: Radius) return Area is
    Pi: constant := 3.14159;
 begin
-   return Pi * Float(R) ** 2;  -- Area = πr²
+   return Area(Pi * Float(R) ** 2);  -- Area = πr² (convert Float to Area)
 end Calculate_Area;
 ```
 
@@ -480,4 +481,4 @@ LLMs often make these mistakes when generating Ada code. **Avoid these in your e
 
 ## 🤝 **Contributing**
 
-Found a mistake or want to add more examples? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls)!
+Found a mistake or want to add more examples? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls)!

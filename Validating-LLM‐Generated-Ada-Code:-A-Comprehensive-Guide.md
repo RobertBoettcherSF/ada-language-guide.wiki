@@ -346,6 +346,7 @@ Dynamic validation involves **executing the code** to verify its **runtime behav
 #### **Example Test Case**:
 
 ```ada
+with AUnit; use AUnit;
 with AUnit.Test_Cases; use AUnit.Test_Cases;
 with Math_Operations; use Math_Operations;
 
@@ -354,21 +355,32 @@ package Math_Tests is
    type Test is new Test_Case with null record;
    
    -- Register tests
-   procedure Register_Tests(T : in out Test);
+   overriding procedure Register_Tests(T : in out Test);
+   overriding function Name(T : Test) return Message_String;
 private
    -- Individual test procedures
    procedure Test_Add(T : in out Test_Case'Class);
    procedure Test_Subtract(T : in out Test_Case'Class);
 end Math_Tests;
 
+with AUnit.Assertions; use AUnit.Assertions;
+
 package body Math_Tests is
    procedure Register_Tests(T : in out Test) is
+      use AUnit.Test_Cases.Registration;
    begin
-      T.Add_Test("Test Add", Test_Add'Access);
-      T.Add_Test("Test Subtract", Test_Subtract'Access);
+      Register_Routine(T, Test_Add'Access, "Test Add");
+      Register_Routine(T, Test_Subtract'Access, "Test Subtract");
    end Register_Tests;
 
+   function Name(T : Test) return Message_String is
+      pragma Unreferenced (T);
+   begin
+      return Format("Math Tests");
+   end Name;
+
    procedure Test_Add(T : in out Test_Case'Class) is
+      pragma Unreferenced (T);
    begin
       Assert(Add(2, 3) = 5, "2 + 3 should equal 5");
       Assert(Add(-1, -1) = -2, "-1 + -1 should equal -2");
@@ -376,6 +388,7 @@ package body Math_Tests is
    end Test_Add;
 
    procedure Test_Subtract(T : in out Test_Case'Class) is
+      pragma Unreferenced (T);
    begin
       Assert(Subtract(5, 3) = 2, "5 - 3 should equal 2");
       Assert(Subtract(0, 0) = 0, "0 - 0 should equal 0");
@@ -387,14 +400,23 @@ end Math_Tests;
 
 1. **Create a test runner**:
   ```ada
-   with AUnit.Run; use AUnit.Run;
-   with Math_Tests; use Math_Tests;
-  
+   with AUnit.Run;
+   with AUnit.Reporter.Text;
+   with AUnit.Test_Suites; use AUnit.Test_Suites;
+   with Math_Tests;
+
    procedure Run_Math_Tests is
-      Test_Suite : Test_Suite;
+      function Suite return Access_Test_Suite is
+         Result : constant Access_Test_Suite := new Test_Suite;
+      begin
+         Result.Add_Test(new Math_Tests.Test);
+         return Result;
+      end Suite;
+
+      procedure Runner is new AUnit.Run.Test_Runner(Suite);
+      Reporter : AUnit.Reporter.Text.Text_Reporter;
    begin
-      Test_Suite.Add_Test(new Test);
-      Run_Test_Suite(Test_Suite);
+      Runner(Reporter);
    end Run_Math_Tests;
   ```
 2. **Compile and run**:
@@ -425,23 +447,35 @@ end Math_Tests;
 
 ```ada
 -- Test a producer-consumer system
+with AUnit; use AUnit;
 with AUnit.Test_Cases; use AUnit.Test_Cases;
 with Buffer_Package; use Buffer_Package;
 
 package Producer_Consumer_Tests is
    type Test is new Test_Case with null record;
-   procedure Register_Tests(T : in out Test);
+   overriding procedure Register_Tests(T : in out Test);
+   overriding function Name(T : Test) return Message_String;
 private
    procedure Test_Producer_Consumer(T : in out Test_Case'Class);
 end Producer_Consumer_Tests;
 
+with AUnit.Assertions; use AUnit.Assertions;
+
 package body Producer_Consumer_Tests is
    procedure Register_Tests(T : in out Test) is
+      use AUnit.Test_Cases.Registration;
    begin
-      T.Add_Test("Test Producer-Consumer", Test_Producer_Consumer'Access);
+      Register_Routine(T, Test_Producer_Consumer'Access, "Test Producer-Consumer");
    end Register_Tests;
 
+   function Name(T : Test) return Message_String is
+      pragma Unreferenced (T);
+   begin
+      return Format("Producer-Consumer Tests");
+   end Name;
+
    procedure Test_Producer_Consumer(T : in out Test_Case'Class) is
+      pragma Unreferenced (T);
       B : Buffer;
    begin
       -- Producer adds items
@@ -501,36 +535,29 @@ procedure Stress_Test_Counter is
       end Value;
    end Counter;
 
-   -- Random delay package
-   package Random_Delays is
-      type Delay_Range is range 1..100;
-      package Random_Delay is new Ada.Numerics.Discrete_Random(Delay_Range);
-      Gen : Random_Delay.Generator;
-      procedure Random_Delay;
-   end Random_Delays;
-
-   package body Random_Delays is
-      procedure Random_Delay is
-         Delay_Ms : Delay_Range := Random_Delay.Random(Gen);
-      begin
-         delay Duration(Delay_Ms) / 1000.0;
-      end Random_Delay;
-   end Random_Delays;
+   -- Random delays (1..10 ms)
+   type Delay_Range is range 1..10;
+   package Random_Delay is new Ada.Numerics.Discrete_Random(Delay_Range);
 
    -- Incrementer task
    Task type Incrementer;
    Task body Incrementer is
+      Gen : Random_Delay.Generator;  -- one generator per task (not task-safe)
    begin
+      Random_Delay.Reset(Gen);
       for I in 1..1000 loop
-         Random_Delays.Random_Delay;
+         delay Duration(Random_Delay.Random(Gen)) / 1000.0;
          Counter.Increment;
       end loop;
    end Incrementer;
 
-   -- Create and run tasks
-   Incrementers : array(1..10) of Incrementer;
 begin
-   delay 5.0; -- Wait for tasks to finish
+   -- Create and run tasks; the block waits until all of them have finished
+   declare
+      Incrementers : array(1..10) of Incrementer;
+   begin
+      null;
+   end;
    Put_Line("Final counter value: " & Integer'Image(Counter.Value));
    -- Expected: 10,000 (10 tasks * 1000 increments each)
 end Stress_Test_Counter;
@@ -922,11 +949,14 @@ end Consumer;
 **Validated Code:**
 
 ```ada
+type Item_Array is array(1..100) of Integer;
+
 protected Buffer is
-   procedure Add(Item : Integer);
-   function Remove return Integer;
+   entry Add(Item : Integer);          -- blocks while full
+   entry Remove(Item : out Integer);   -- blocks while empty (a protected
+                                       -- function cannot change state)
 private
-   Items : array(1..100) of Integer;
+   Items : Item_Array;
    Head, Tail : Integer := 1;
    Count : Integer := 0;
 end Buffer;
@@ -944,7 +974,7 @@ Task body Consumer is
    Item : Integer;
 begin
    for I in 1..1000 loop
-      Item := Buffer.Remove;
+      Buffer.Remove(Item);
    end loop;
 end Consumer;
 ```
@@ -967,22 +997,23 @@ An LLM generates a **generic sorting algorithm** but may have **logical errors**
 ```ada
 generic
    type T is (<>);
+   type Arr is array(Positive range <>) of T;
 package Generic_Sort is
-   procedure Sort(Array : in out Arr);
+   procedure Sort(Items : in out Arr);
 end Generic_Sort;
 
 package body Generic_Sort is
-   procedure Sort(Array : in out Arr) is
+   procedure Sort(Items : in out Arr) is
    begin
       -- Incorrect implementation (bubble sort)
-      for I in Array'Range loop
-         for J in I..Array'Last loop
-            if Array(I) > Array(J) then
+      for I in Items'Range loop
+         for J in I..Items'Last loop
+            if Items(I) > Items(J) then
                declare
-                  Temp : T := Array(I);
+                  Temp : T := Items(I);
                begin
-                  Array(I) := Array(J);
-                  Array(J) := Temp;
+                  Items(I) := Items(J);
+                  Items(J) := Temp;
                end;
             end if;
          end loop;
@@ -1010,45 +1041,45 @@ generic
    type T is (<>);
    type Arr is array(Positive range <>) of T;
 package Generic_Sort is
-   procedure Sort(Array : in out Arr);
+   procedure Sort(Items : in out Arr);
 end Generic_Sort;
 
 package body Generic_Sort is
-   procedure Swap(I, J : Positive; Array : in out Arr) is
-      Temp : T := Array(I);
+   procedure Swap(I, J : Positive; Items : in out Arr) is
+      Temp : T := Items(I);
    begin
-      Array(I) := Array(J);
-      Array(J) := Temp;
+      Items(I) := Items(J);
+      Items(J) := Temp;
    end Swap;
 
-   function Partition(Lo, Hi : Positive; Array : in out Arr) return Positive is
-      Pivot : T := Array(Hi);
-      I : Positive := Lo - 1;
+   function Partition(Lo, Hi : Positive; Items : in out Arr) return Positive is
+      Pivot : T := Items(Hi);
+      I : Natural := Lo - 1;  -- may start at 0
    begin
       for J in Lo..Hi - 1 loop
-         if Array(J) <= Pivot then
+         if Items(J) <= Pivot then
             I := I + 1;
-            Swap(I, J, Array);
+            Swap(I, J, Items);
          end if;
       end loop;
-      Swap(I + 1, Hi, Array);
+      Swap(I + 1, Hi, Items);
       return I + 1;
    end Partition;
 
-   procedure Quicksort(Lo, Hi : Positive; Array : in out Arr) is
+   procedure Quicksort(Lo, Hi : Integer; Items : in out Arr) is  -- Hi may be 0
       P : Positive;
    begin
       if Lo < Hi then
-         P := Partition(Lo, Hi, Array);
-         Quicksort(Lo, P - 1, Array);
-         Quicksort(P + 1, Hi, Array);
+         P := Partition(Lo, Hi, Items);
+         Quicksort(Lo, P - 1, Items);
+         Quicksort(P + 1, Hi, Items);
       end if;
    end Quicksort;
 
-   procedure Sort(Array : in out Arr) is
+   procedure Sort(Items : in out Arr) is
    begin
-      if Array'Length > 0 then
-         Quicksort(Array'First, Array'Last, Array);
+      if Items'Length > 0 then
+         Quicksort(Items'First, Items'Last, Items);
       end if;
    end Sort;
 end Generic_Sort;
@@ -1072,10 +1103,19 @@ An LLM generates a **concurrent web server** but may have **deadlocks, race cond
 ```ada
 with GNAT.Sockets; use GNAT.Sockets;
 
-Task type Client_Handler(Client : Socket_Type);
+-- (a socket cannot be a task discriminant, so pass it to an entry)
+Task type Client_Handler is
+   entry Start(S : Socket_Type);
+end Client_Handler;
+
+type Handler_Access is access Client_Handler;
 
 Task body Client_Handler is
+   Client : Socket_Type;
 begin
+   accept Start(S : Socket_Type) do
+      Client := S;
+   end Start;
    -- Handle client request
    delay 1.0;
    Close_Socket(Client);
@@ -1086,6 +1126,7 @@ Task body Server is
    Server_Socket : Socket_Type;
    Address : Sock_Addr_Type;
    Client : Socket_Type;
+   Handler : Handler_Access;
 begin
    Address.Addr := Inet_Addr("127.0.0.1");
    Address.Port := 8080;
@@ -1094,13 +1135,10 @@ begin
    Listen_Socket(Server_Socket);
    
    loop
-      Accept_Socket(Server_Socket, Client);
+      Accept_Socket(Server_Socket, Client, Address);
       -- Dynamically create a task for each client (risk of leaks!)
-      declare
-         Handler : access Client_Handler := new Client_Handler(Client);
-      begin
-         null;
-      end;
+      Handler := new Client_Handler;
+      Handler.Start(Client);
    end loop;
 end Server;
 ```
@@ -1123,7 +1161,9 @@ end Server;
 with GNAT.Sockets; use GNAT.Sockets;
 
 -- Use a task pool instead of dynamic task creation
-Task type Client_Handler;
+Task type Client_Handler is
+   entry Handle(Client : Socket_Type);
+end Client_Handler;
 
 Task body Client_Handler is
    Client : Socket_Type;
@@ -1146,6 +1186,7 @@ Task Server;
 Task body Server is
    Server_Socket : Socket_Type;
    Address : Sock_Addr_Type;
+   Client : Socket_Type;
    Handlers : array(1..10) of Client_Handler; -- Static task pool
 begin
    Address.Addr := Inet_Addr("127.0.0.1");
@@ -1155,11 +1196,12 @@ begin
    Listen_Socket(Server_Socket);
    
    loop
-      Accept_Socket(Server_Socket, Client);
+      Accept_Socket(Server_Socket, Client, Address);
       -- Assign to a handler from the pool
       for Handler of Handlers loop
          select
             Handler.Handle(Client);
+            exit;  -- give each client to one handler only
          else
             null; -- Handler is busy
          end select;
@@ -1357,11 +1399,14 @@ end Consumer;
 **Solution:**
 
 ```ada
+type Item_Array is array(1..10) of Integer;
+
 protected Buffer is
-   procedure Add(Item : Integer);
-   function Remove return Integer;
+   entry Add(Item : Integer);          -- blocks while full
+   entry Remove(Item : out Integer);   -- blocks while empty (a protected
+                                       -- function cannot change state)
 private
-   Items : array(1..10) of Integer;
+   Items : Item_Array;
    Head, Tail : Integer := 1;
    Count : Integer := 0;
 end Buffer;
@@ -1379,7 +1424,7 @@ Task body Consumer is
    Item : Integer;
 begin
    for I in 1..100 loop
-      Item := Buffer.Remove;
+      Buffer.Remove(Item);
    end loop;
 end Consumer;
 ```
@@ -1553,17 +1598,17 @@ The following LLM-generated Ada function implements **binary search** but may ha
 **Code:**
 
 ```ada
-function Binary_Search(Array : Integer_Array; Target : Integer) return Integer is
-   Low : Integer := Array'First;
-   High : Integer := Array'Last;
+function Binary_Search(Items : Integer_Array; Target : Integer) return Integer is
+   Low : Integer := Items'First;
+   High : Integer := Items'Last;
 begin
    while Low <= High loop
       declare
          Mid : Integer := (Low + High) / 2;
       begin
-         if Array(Mid) = Target then
+         if Items(Mid) = Target then
             return Mid;
-         elsif Array(Mid) < Target then
+         elsif Items(Mid) < Target then
             Low := Mid;
          else
             High := Mid;
@@ -1586,17 +1631,17 @@ end Binary_Search;
 **Solution:**
 
 ```ada
-function Binary_Search(Array : Integer_Array; Target : Integer) return Integer is
-   Low : Integer := Array'First;
-   High : Integer := Array'Last;
+function Binary_Search(Items : Integer_Array; Target : Integer) return Integer is
+   Low : Integer := Items'First;
+   High : Integer := Items'Last;
 begin
    while Low <= High loop
       declare
          Mid : Integer := (Low + High) / 2;
       begin
-         if Array(Mid) = Target then
+         if Items(Mid) = Target then
             return Mid;
-         elsif Array(Mid) < Target then
+         elsif Items(Mid) < Target then
             Low := Mid + 1; -- Fix: Move Low past Mid
          else
             High := Mid - 1; -- Fix: Move High before Mid

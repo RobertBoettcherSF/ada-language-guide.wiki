@@ -291,4 +291,4 @@ If you want to **contribute to the Ada ecosystem**, consider the following:
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue! If you have additional resources to share, feel free to add them to this list.
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue! If you have additional resources to share, feel free to add them to this list.

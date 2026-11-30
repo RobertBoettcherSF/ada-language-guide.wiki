@@ -83,7 +83,7 @@ end Main;
 #### ❌ Bad (Unclear Names)
 
 ```ada
-procedure Calc(A: Integer; B: Integer) return Integer is
+function Calc(A: Integer; B: Integer) return Integer is
 begin
    return A + B;
 end Calc;
@@ -493,4 +493,4 @@ If you’re **using an LLM to generate Ada code**, try these **prompting tips**:
 
 ## 🤝 Contributing
 
-Found a mistake or have additional tips for LLM-friendly Ada? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls)!
+Found a mistake or have additional tips for LLM-friendly Ada? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls)!

@@ -47,6 +47,7 @@ Both are **templates** that are **instantiated** with **actual parameters** to p
 generic
    -- Formal parameters (types, objects, subprograms)
    type Item is private;
+   type Item_Array is array (Positive range <>) of Item;
    with function "<" (Left, Right : Item) return Boolean is <>;
 procedure Generic_Sort (List : in out Item_Array);
 ```
@@ -95,7 +96,8 @@ procedure Swap_Float is new Swap(T => Float);
 
 ```ada
 procedure Test_Swap is
-   X, Y : Integer := 10, 20;
+   X : Integer := 10;
+   Y : Integer := 20;
 begin
    Swap_Integer(X, Y);
    -- X = 20, Y = 10
@@ -120,8 +122,11 @@ package Generic_Stack is
    procedure Push (S : in out Stack; I : Item);
    procedure Pop (S : in out Stack; I : out Item);
 private
-   type Stack is array (1..Size) of Item;
-   Top : Integer := 0;
+   type Item_Array is array (1..Size) of Item;
+   type Stack is record
+      Data : Item_Array;
+      Top  : Natural := 0;   -- each stack has its own top
+   end record;
 end Generic_Stack;
 ```
 
@@ -141,9 +146,13 @@ package Generic_Stack is
    procedure Pop (S : in out Stack; I : out Item);
    function Is_Empty (S : Stack) return Boolean;
    function Is_Full (S : Stack) return Boolean;
+   Stack_Overflow, Stack_Underflow : exception;
 private
-   type Stack is array (1..Size) of Item;
-   Top : Integer := 0;
+   type Item_Array is array (1..Size) of Item;
+   type Stack is record
+      Data : Item_Array;
+      Top  : Natural := 0;   -- each stack has its own top
+   end record;
 end Generic_Stack;
 ```
 
@@ -156,8 +165,8 @@ package body Generic_Stack is
       if Is_Full(S) then
          raise Stack_Overflow;
       end if;
-      Top := Top + 1;
-      S(Top) := I;
+      S.Top := S.Top + 1;
+      S.Data(S.Top) := I;
    end Push;
 
    procedure Pop (S : in out Stack; I : out Item) is
@@ -165,18 +174,18 @@ package body Generic_Stack is
       if Is_Empty(S) then
          raise Stack_Underflow;
       end if;
-      I := S(Top);
-      Top := Top - 1;
+      I := S.Data(S.Top);
+      S.Top := S.Top - 1;
    end Pop;
 
    function Is_Empty (S : Stack) return Boolean is
    begin
-      return Top = 0;
+      return S.Top = 0;
    end Is_Empty;
 
    function Is_Full (S : Stack) return Boolean is
    begin
-      return Top = Size;
+      return S.Top = Size;
    end Is_Full;
 end Generic_Stack;
 ```
@@ -284,6 +293,7 @@ You can **constrain** formal types to ensure they support required operations:
 ```ada
 generic
    type T is private;
+   type T_Array is array (Positive range <>) of T;
    with function "<" (Left, Right : T) return Boolean is <>;
 procedure Generic_Sort (List : in out T_Array);
 ```
@@ -296,7 +306,7 @@ procedure Generic_Sort (List : in out T_Array) is
 begin
    for I in List'First..List'Last - 1 loop
       for J in List'First..List'Last - I loop
-         if List(J) > List(J + 1) then
+         if List(J + 1) < List(J) then  -- only "<" is available
             -- Swap List(J) and List(J + 1)
             declare
                Temp : T := List(J);
@@ -349,17 +359,18 @@ package Generic_Stack is
    procedure Push (S : in out Stack; I : Item);
    procedure Pop (S : in out Stack; I : out Item);
 private
-   type Stack is array (1..Size) of Item;
-   Top : Integer := 0;
+   type Item_Array is array (1..Size) of Item;
+   type Stack is record
+      Data : Item_Array;
+      Top  : Natural := 0;   -- each stack has its own top
+   end record;
 end Generic_Stack;
 ```
 
 #### **Child Package (`generic_stack.operations.ads`)**
 
 ```ada
-generic
-   type Item is private;
-   Size : Integer := 100;
+generic  -- no new formals: Item and Size come from the parent
 package Generic_Stack.Operations is
    function Stack_Size (S : Stack) return Integer;
    procedure Clear (S : in out Stack);
@@ -410,6 +421,7 @@ You can pass **packages** as formal parameters to generics. This is useful for *
 generic
    type T is private;
    with package Math is new Math_Ops(T);  -- Formal package parameter
+   type T_Array is array (Positive range <>) of T;
 package Generic_Stats is
    function Mean (Data : T_Array) return T;
 end Generic_Stats;
@@ -479,11 +491,11 @@ package Generic_List is
    procedure Delete (L : in out List; I : Item);
    function Contains (L : List; I : Item) return Boolean;
 private
+   type List is access Node;
    type Node is record
       Data : Item;
-      Next : Pointer;
+      Next : List;
    end record;
-   type List is access Node;
 end Generic_List;
 ```
 
@@ -492,13 +504,13 @@ end Generic_List;
 ```ada
 package body Generic_List is
    procedure Insert (L : in out List; I : Item) is
-      New_Node : Pointer := new Node'(Data => I, Next => L);
+      New_Node : List := new Node'(Data => I, Next => L);
    begin
       L := New_Node;
    end Insert;
 
    procedure Delete (L : in out List; I : Item) is
-      Current, Previous : Pointer;
+      Current, Previous : List;
    begin
       if L = null then
          return;
@@ -520,7 +532,7 @@ package body Generic_List is
    end Delete;
 
    function Contains (L : List; I : Item) return Boolean is
-      Current : Pointer := L;
+      Current : List := L;
    begin
       while Current /= null loop
          if Current.Data = I then
@@ -536,15 +548,15 @@ end Generic_List;
 ### **Instantiation and Usage**
 
 ```ada
--- Instantiate for String
-package String_List is new Generic_List(Item => String);
+-- Instantiate for strings (Item must be a definite type, so not plain String)
+package String_List is new Generic_List(Item => Unbounded_String);
 
 procedure Test_List is
    L : String_List.List;
 begin
-   String_List.Insert(L, "Hello");
-   String_List.Insert(L, "World");
-   if String_List.Contains(L, "Hello") then
+   String_List.Insert(L, To_Unbounded_String("Hello"));
+   String_List.Insert(L, To_Unbounded_String("World"));
+   if String_List.Contains(L, To_Unbounded_String("Hello")) then
       Ada.Text_IO.Put_Line("Found!");
    end if;
 end Test_List;
@@ -610,6 +622,7 @@ You can provide **default subprograms** for formal parameters:
 ```ada
 generic
    type T is private;
+   type T_Array is array (Positive range <>) of T;
    with function "<" (A, B : T) return Boolean is <>;
    -- Default to Standard."<" if not provided
 package Generic_Sort is
@@ -625,6 +638,8 @@ generic
 package Generic_Extensions is
    type Extended_T is new T with private;
    -- Add new operations for Extended_T
+private
+   type Extended_T is new T with null record;
 end Generic_Extensions;
 ```
 
@@ -647,6 +662,7 @@ You can use **preconditions/postconditions** with generics:
 ```ada
 generic
    type T is private;
+   type T_Array is array (Positive range <>) of T;
    with function "<" (A, B : T) return Boolean is <>;
 procedure Generic_Sort (List : in out T_Array)
    with Post => Is_Sorted(List);
@@ -678,8 +694,9 @@ end Generic_Math;
 -- Instantiate for Float
 package Float_Math is new Generic_Math(Number => Float);
 
--- Instantiate for a custom fixed-point type
-package Fixed_Math is new Generic_Math(Number => My_Fixed_Type);
+-- Instantiate for a custom floating-point type (digits <> does not accept fixed point)
+type My_Float_Type is digits 12;
+package My_Float_Math is new Generic_Math(Number => My_Float_Type);
 ```
 
 ### **3. Generic Event System**
@@ -689,7 +706,7 @@ generic
    type Event is tagged private;
    with procedure Handle (E : Event);
 package Event_Manager is
-   procedure Register_Handler (H : access procedure Handle);
+   procedure Register_Handler (H : access procedure (E : Event));
    procedure Trigger_Event (E : Event);
 end Event_Manager;
 ```

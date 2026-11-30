@@ -618,10 +618,10 @@ Join the Ada community for support, discussions, and collaboration.
 This guide is a **community effort**. You can contribute by:
 
 - **Editing Pages:** Improve existing content or add new examples.
-- **Opening Pull Requests:** Submit changes to the [GitHub repository](https://github.com/RobertBoettcher/ada-language-guide).
+- **Opening Pull Requests:** Submit changes to the [GitHub repository](https://github.com/RobertBoettcherSF/ada-language-guide).
 - **Reporting Issues:** Open an issue for bugs or suggestions.
 
-**📖 [Contribute on GitHub](https://github.com/RobertBoettcher/ada-language-guide)**
+**📖 [Contribute on GitHub](https://github.com/RobertBoettcherSF/ada-language-guide)**
 
 ---
 
@@ -638,7 +638,7 @@ Explore open-source projects in Ada to learn from real-world examples.
 Found a mistake or have questions?
 
 - **Edit this page** directly (if you have access).
-- **Open a Pull Request** on [GitHub](https://github.com/RobertBoettcher/ada-language-guide/pulls).
+- **Open a Pull Request** on [GitHub](https://github.com/RobertBoettcherSF/ada-language-guide/pulls).
 - **Ask for help** in the Ada community (e.g., [comp.lang.ada](https://groups.google.com/g/comp.lang.ada), [AdaCore forums](https://forums.adacore.com/)).
 
 ---

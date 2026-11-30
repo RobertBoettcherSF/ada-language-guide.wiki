@@ -67,17 +67,18 @@ end Basic_IO;
 #### **Example: Formatted Output**
 
 ```ada
+with Ada.Text_IO; use Ada.Text_IO;
 with Ada.Float_Text_IO; use Ada.Float_Text_IO;
 
 procedure Formatted_Output is
    Pi: Float := 3.14159;
 begin
    -- Print with 2 decimal places
-   Put(Item => Pi, Aft => 2);  -- Output: 3.14
+   Put(Item => Pi, Aft => 2, Exp => 0);  -- Output: 3.14 (Exp => 0: no exponent)
    New_Line;
    
    -- Print with fixed width and decimal places
-   Put(Item => Pi, Fore => 3, Aft => 3, Exp => 0);  -- Output: 3.142
+   Put(Item => Pi, Fore => 3, Aft => 3, Exp => 0);  -- Output:   3.142
 end Formatted_Output;
 ```
 
@@ -100,6 +101,8 @@ end Formatted_Output;
 #### **Example: String Manipulation**
 
 ```ada
+with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Strings; use Ada.Strings;  -- Both
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings.Fixed;    use Ada.Strings.Fixed;
 
@@ -140,6 +143,7 @@ end String_Example;
 ```ada
 with Ada.Numerics.Elementary_Functions; use Ada.Numerics.Elementary_Functions;
 with Ada.Numerics;                          use Ada.Numerics;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Math_Example is
    Angle: Float := 0.0;
@@ -159,12 +163,13 @@ end Math_Example;
 #### **Example: Random Numbers**
 
 ```ada
-with Ada.Numerics.Discrete_Random; use Ada.Numerics.Discrete_Random;
+with Ada.Numerics.Discrete_Random;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Random_Example is
    -- Define a random number generator for integers 1..100
    type Random_Range is range 1 .. 100;
-   package Random_Int is new Discrete_Random(Random_Range);
+   package Random_Int is new Ada.Numerics.Discrete_Random(Random_Range);
    use Random_Int;
    G: Generator;
    X: Random_Range;
@@ -174,7 +179,7 @@ begin
    
    -- Generate a random number
    X := Random(G);
-   Put_Line("Random number:" & Integer'Image(X));
+   Put_Line("Random number:" & Random_Range'Image(X));
 end Random_Example;
 ```
 
@@ -196,14 +201,14 @@ end Random_Example;
 
 ```ada
 with Ada.Calendar;           use Ada.Calendar;
-with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
+with Ada.Text_IO;            use Ada.Text_IO;
 
 procedure Calendar_Example is
    Now: Time := Clock;
-   Year: Integer;
+   Year: Year_Number;
    Month: Month_Number;
    Day: Day_Number;
-   Seconds: Second_Number;
+   Seconds: Day_Duration;
 begin
    -- Split current time into components
    Split(Now, Year, Month, Day, Seconds);
@@ -212,7 +217,7 @@ begin
    Put_Line("Today is " & 
             Day_Number'Image(Day) & "/" & 
             Month_Number'Image(Month) & "/" & 
-            Integer'Image(Year));
+            Year_Number'Image(Year));
 end Calendar_Example;
 ```
 
@@ -237,11 +242,12 @@ Ada’s **generic containers** (introduced in Ada 2005) provide dynamic data str
 
 ```ada
 with Ada.Containers.Vectors;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Vector_Example is
    -- Define a vector of integers
    package Integer_Vectors is new Ada.Containers.Vectors(
-      Index_Type => Natural,
+      Index_Type => Positive,
       Element_Type => Integer
    );
    use Integer_Vectors;
@@ -257,7 +263,7 @@ begin
    V.Prepend(5);
    
    -- Print all elements
-   for I in 1 .. Length(V) loop
+   for I in V.First_Index .. V.Last_Index loop
       Put_Line("Element " & Integer'Image(I) & ": " & Integer'Image(Element(V, I)));
    end loop;
 end Vector_Example;
@@ -268,11 +274,13 @@ end Vector_Example;
 #### **Example: Using Hashed Maps**
 
 ```ada
-with Ada.Containers.Hashed_Maps;
+with Ada.Containers.Indefinite_Hashed_Maps;
+with Ada.Strings.Hash;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Map_Example is
    -- Define a map from String to Integer
-   package String_Integer_Maps is new Ada.Containers.Hashed_Maps(
+   package String_Integer_Maps is new Ada.Containers.Indefinite_Hashed_Maps(
       Key_Type => String,
       Element_Type => Integer,
       Hash => Ada.Strings.Hash,
@@ -284,9 +292,9 @@ procedure Map_Example is
    Position: Cursor;
 begin
    -- Insert key-value pairs
-   M.Insert(Key => "Ada", Value => 1983);
-   M.Insert(Key => "C", Value => 1972);
-   M.Insert(Key => "Python", Value => 1991);
+   M.Insert(Key => "Ada", New_Item => 1983);
+   M.Insert(Key => "C", New_Item => 1972);
+   M.Insert(Key => "Python", New_Item => 1991);
    
    -- Find and print a value
    Position := M.Find(Key => "Ada");
@@ -312,6 +320,7 @@ end Map_Example;
 
 ```ada
 with Ada.Exceptions; use Ada.Exceptions;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Exception_Example is
    -- Define a custom exception
@@ -506,4 +515,4 @@ end Main;
 
 ## 🤝 **Contributing**
 
-Found a mistake or have additional examples for the standard library? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls)!
+Found a mistake or have additional examples for the standard library? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls)!

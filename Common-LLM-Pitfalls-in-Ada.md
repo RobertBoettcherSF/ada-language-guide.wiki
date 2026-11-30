@@ -87,7 +87,7 @@ end if;
 ### **3.2 Incorrect Use of `then` and `is`**
 
 - **Pitfall**: LLMs may **confuse `then` and `is`** in control structures.
-- **Why?** `then` is used in `if` and `case` statements, while `is` is used in loops and block statements.
+- **Why?** `then` follows the condition of an `if`/`elsif`; `is` follows `case X` and subprogram or package headers; loops use `loop`.
 
 **❌ LLM-Generated (Incorrect):**
 
@@ -123,7 +123,7 @@ end loop;
 ### **3.3 Misplaced or Missing Semicolons**
 
 - **Pitfall**: LLMs may **omit semicolons** or **place them incorrectly**.
-- **Why?** Ada requires semicolons to **terminate statements**, but not after `end`, `elsif`, or `when` clauses.
+- **Why?** Ada requires semicolons to **terminate every declaration and statement** (including `end if;` and `end loop;`), but not after `then`, `else`, `loop`, `is` or `begin`.
 
 **❌ LLM-Generated (Incorrect):**
 
@@ -156,15 +156,15 @@ Z : Integer := X + Y;
 **❌ LLM-Generated (Incorrect):**
 
 ```ada
-Array : array(1..10) of Integer;
-Length : Integer := Array.Length; -- Should be 'Array'Length'
+Arr : array(1..10) of Integer;
+Length : Integer := Arr.Length; -- Should be 'Arr'Length'
 ```
 
 **✅ Correct:**
 
 ```ada
-Array : array(1..10) of Integer;
-Length : Integer := Array'Length;
+Arr : array(1..10) of Integer;
+Length : Integer := Arr'Length;
 ```
 
 **Mitigation:**
@@ -182,15 +182,15 @@ Length : Integer := Array'Length;
 **❌ LLM-Generated (Incorrect):**
 
 ```ada
-Array : array(1..10) of Integer;
-First_Element : Integer := Array(0); -- Index out of range!
+Arr : array(1..10) of Integer;
+First_Element : Integer := Arr(0); -- Index out of range!
 ```
 
 **✅ Correct:**
 
 ```ada
-Array : array(1..10) of Integer;
-First_Element : Integer := Array(1); -- Ada uses 1-based indexing by default
+Arr : array(1..10) of Integer;
+First_Element : Integer := Arr(1); -- Ada uses 1-based indexing by default
 ```
 
 **Mitigation:**
@@ -340,6 +340,15 @@ S.Radius := 5.0; -- Error: discriminant not set
 **✅ Correct:**
 
 ```ada
+type Shape_Data(Kind : Shape) is record  -- Kind is now a discriminant
+   case Kind is
+      when Circle =>
+         Radius : Float;
+      when Square =>
+         Side : Float;
+   end case;
+end record;
+
 S : Shape_Data(Circle); -- Initialize discriminant
 S.Radius := 5.0;
 ```
@@ -423,7 +432,9 @@ Task Task_A is
    Entry Wait_For_B;
 end Task_A;
 
-Task Task_B;
+Task Task_B is
+   Entry Wait_For_A;
+end Task_B;
 
 Task body Task_A is
 begin
@@ -443,6 +454,11 @@ begin
    or
       delay 1.0; -- Timeout to avoid deadlock
       Put_Line("Timeout in Task_B");
+   end select;
+   select
+      accept Wait_For_A;
+   or
+      delay 1.0;
    end select;
 end Task_B;
 ```
@@ -538,9 +554,8 @@ end Worker;
 
 -- Main procedure
 procedure Main is
-   W : Worker;
 begin
-   W.Signal_Ready; -- Wait here (no busy-waiting)
+   Worker.Signal_Ready; -- Wait here (no busy-waiting)
 end Main;
 ```
 
@@ -588,7 +603,7 @@ end Low_Priority;
 
 ```ada
 protected Shared_Data is
-   pragma Priority_Ceiling(10); -- Ceiling priority
+   pragma Priority(10); -- Ceiling priority (with pragma Locking_Policy(Ceiling_Locking))
    procedure Update(Value : Integer);
 private
    Data : Integer;
@@ -611,8 +626,9 @@ end Shared_Data;
 
 ```ada
 -- Dynamically created tasks (risk of leaks)
-Task_Type : access Task;
-Dynamic_Task : Task_Type := new Task;
+task type Worker;
+type Worker_Access is access Worker;
+Dynamic_Task : Worker_Access := new Worker;
 -- No way to terminate Dynamic_Task!
 ```
 
@@ -620,7 +636,9 @@ Dynamic_Task : Task_Type := new Task;
 
 ```ada
 -- Static task creation (no leaks)
-Task Worker;
+Task Worker is
+   Entry Stop;
+end Worker;
 
 Task body Worker is
 begin
@@ -639,7 +657,7 @@ end Worker;
 -- Main procedure
 procedure Main is
 begin
-   -- Start worker (static)
+   -- Worker starts automatically (static)
    Worker.Stop; -- Explicitly terminate
 end Main;
 ```
@@ -662,18 +680,18 @@ end Main;
 **❌ LLM-Generated (Off-by-One):**
 
 ```ada
-Array : array(1..10) of Integer;
+Arr : array(1..10) of Integer;
 
 for I in 1..9 loop -- Misses the last element!
-   Put_Line(Integer'Image(Array(I)));
+   Put_Line(Integer'Image(Arr(I)));
 end loop;
 ```
 
 **✅ Correct:**
 
 ```ada
-for I in Array'Range loop -- Uses the full range
-   Put_Line(Integer'Image(Array(I)));
+for I in Arr'Range loop -- Uses the full range
+   Put_Line(Integer'Image(Arr(I)));
 end loop;
 ```
 
@@ -855,6 +873,8 @@ end loop;
 -- Unnecessary generic for a simple function
 generic
    type T is private;
+function Identity(X : T) return T;
+
 function Identity(X : T) return T is
 begin
    return X;
@@ -983,21 +1003,21 @@ Total_Price := Total_Price - Discount_Amount;
 **❌ LLM-Generated (Reinventing the Wheel):**
 
 ```ada
-Array : array(1..10) of Integer;
+Arr : array(1..10) of Integer;
 Length : Integer := 10; -- Hardcoded!
 
-for I in 1..Length loop -- Should use Array'Range
-   Put_Line(Integer'Image(Array(I)));
+for I in 1..Length loop -- Should use Arr'Range
+   Put_Line(Integer'Image(Arr(I)));
 end loop;
 ```
 
 **✅ Correct (Using Built-ins):**
 
 ```ada
-Array : array(1..10) of Integer;
+Arr : array(1..10) of Integer;
 
-for I in Array'Range loop -- Uses built-in attribute
-   Put_Line(Integer'Image(Array(I)));
+for I in Arr'Range loop -- Uses built-in attribute
+   Put_Line(Integer'Image(Arr(I)));
 end loop;
 ```
 
@@ -1048,7 +1068,7 @@ end loop;
 -- LLM-generated test (may miss edge cases)
 procedure Test_Add is
 begin
-   Assert(Add(2, 3) = 5); -- Only tests one case
+   pragma Assert(Add(2, 3) = 5); -- Only tests one case
 end Test_Add;
 ```
 
@@ -1058,17 +1078,17 @@ end Test_Add;
 procedure Test_Add is
 begin
    -- Test positive numbers
-   Assert(Add(2, 3) = 5);
+   pragma Assert(Add(2, 3) = 5);
    
    -- Test negative numbers
-   Assert(Add(-1, -1) = -2);
+   pragma Assert(Add(-1, -1) = -2);
    
    -- Test zero
-   Assert(Add(0, 0) = 0);
-   Assert(Add(5, 0) = 5);
+   pragma Assert(Add(0, 0) = 0);
+   pragma Assert(Add(5, 0) = 5);
    
    -- Test boundary values
-   Assert(Add(Integer'First, Integer'Last) = -1); -- Overflow case
+   pragma Assert(Add(Integer'First, Integer'Last) = -1); -- Extremes (no overflow: the sum is -1)
 end Test_Add;
 ```
 
@@ -1173,7 +1193,7 @@ end Worker2;
 ### **9.1 The Missing Terminator Bug**
 
 **Scenario:**  
-An LLM generates a large Ada program with **missing `end if`** terminators. The code compiles but behaves unexpectedly due to **incorrect control flow**.
+An LLM generates a large Ada program with **missing `end if`** terminators. Ada rejects this at compile time, but if the LLM "repairs" it by adding `end if;` in the wrong place, the control flow silently changes.
 
 **LLM Output (Buggy):**
 
@@ -1186,13 +1206,13 @@ begin
       Put_Line("Invalid");
    -- Missing 'end if'
    
-   -- This code runs regardless of the 'if' condition!
+   -- GNAT rejects this: "end if;" expected for "if"
    Save_To_File;
 end Process_Data;
 ```
 
 **Root Cause:**  
-The missing `end if` causes the `Save_To_File` call to **always execute**, regardless of the `if` condition.
+Without the `end if` the program does not compile. Adding it after `Save_To_File` would compile, but would silently move `Save_To_File` into the `else` branch.
 
 **Fix:**
 
@@ -1330,10 +1350,9 @@ end Worker;
 
 -- Main procedure
 procedure Main is
-   W : Worker;
 begin
-   -- Start worker
-   W.Stop; -- Explicitly terminate
+   -- Worker starts automatically
+   Worker.Stop; -- Explicitly terminate
 end Main;
 ```
 
@@ -1353,7 +1372,7 @@ An LLM generates a **real-time system** where a **low-priority task** blocks a *
 
 ```ada
 protected Shared_Resource is
-   procedure Access;
+   procedure Use_Resource;
 private
    Data : Integer;
 end Shared_Resource;
@@ -1368,12 +1387,12 @@ end Low_Priority;
 
 Task body High_Priority is
 begin
-   Shared_Resource.Access; -- Can be blocked by Low_Priority
+   Shared_Resource.Use_Resource; -- Can be blocked by Low_Priority
 end High_Priority;
 
 Task body Low_Priority is
 begin
-   Shared_Resource.Access; -- Holds the lock, blocking High_Priority
+   Shared_Resource.Use_Resource; -- Holds the lock, blocking High_Priority
 end Low_Priority;
 ```
 
@@ -1384,8 +1403,8 @@ The **low-priority task** holds the **protected object lock**, blocking the **hi
 
 ```ada
 protected Shared_Resource is
-   pragma Priority_Ceiling(10); -- Set ceiling priority
-   procedure Access;
+   pragma Priority(10); -- Ceiling priority (with pragma Locking_Policy(Ceiling_Locking))
+   procedure Use_Resource;
 private
    Data : Integer;
 end Shared_Resource;
@@ -1407,29 +1426,29 @@ An LLM generates a **generic package** with **incorrect constraints** on the gen
 
 ```ada
 generic
-   type T is (<>); -- Missing constraint
+   type T is range <>; -- Too narrow: only integer types
 package My_Package is
    function Process(X : T) return T;
 end My_Package;
 
 -- Usage:
-package Int_Package is new My_Package(Integer); -- Fails: Integer is not discrete?
+package Float_Package is new My_Package(Float); -- Fails: Float is not an integer type
 ```
 
 **Root Cause:**  
-The generic parameter `T` lacks a **constraint** (e.g., `<>` for discrete types, `Private` for any type).
+The generic formal `T` is **too narrow**: `range <>` accepts only integer types. Use the formal that matches what the generic really needs (`(<>)` for discrete types, `digits <>` for floating point, `private` for any non-limited type).
 
 **Fix:**
 
 ```ada
 generic
-   type T is private; -- Works for any type
+   type T is private; -- Works for any (non-limited) type
 package My_Package is
    function Process(X : T) return T;
 end My_Package;
 
 -- Usage:
-package Int_Package is new My_Package(Integer); -- Now works
+package Float_Package is new My_Package(Float); -- Now works
 ```
 
 **Lesson:**
@@ -1489,9 +1508,9 @@ package Int_Package is new My_Package(Integer); -- Now works
   1. **First Prompt**: "Write an Ada function to find the maximum value in an array."
   2. **First Output**:
     ```ada
-     function Find_Max(Array : Integer_Array) return Integer is
+     function Find_Max(Arr : Integer_Array) return Integer is
      begin
-        return Array(1); -- Incorrect (doesn't loop)
+        return Arr(1); -- Incorrect (doesn't loop)
      end Find_Max;
     ```
   3. **Refined Prompt**: "Fix the following Ada function to correctly find the maximum value in an array. The current implementation only returns the first element."
@@ -1577,21 +1596,33 @@ package Int_Package is new My_Package(Integer); -- Now works
   - **Validates LLM-generated code** with assertions.
 - **Example**:
   ```ada
+  with AUnit; use AUnit;
   with AUnit.Test_Cases; use AUnit.Test_Cases;
-  
+
   package Math_Tests is
      type Test is new Test_Case with null record;
-     procedure Register_Tests(T : in out Test);
+     overriding procedure Register_Tests(T : in out Test);
+     overriding function Name(T : Test) return Message_String;
   private
      procedure Test_Add(T : in out Test_Case'Class);
   end Math_Tests;
-  
+
+  with AUnit.Assertions; use AUnit.Assertions;
+  with Math_Operations;
+
   package body Math_Tests is
-     procedure Register_Tests(T : in out Test) is
+     use AUnit.Test_Cases.Registration;
+
+     overriding procedure Register_Tests(T : in out Test) is
      begin
-        T.Add_Test("Test Add", Test_Add'Access);
+        Register_Routine(T, Test_Add'Access, "Test Add");
      end Register_Tests;
-     
+
+     overriding function Name(T : Test) return Message_String is
+     begin
+        return Format("Math tests");
+     end Name;
+
      procedure Test_Add(T : in out Test_Case'Class) is
      begin
         Assert(Math_Operations.Add(2, 3) = 5, "2 + 3 should equal 5");
@@ -1742,7 +1773,9 @@ Task Task_A is
    Entry Wait_For_B;
 end Task_A;
 
-Task Task_B;
+Task Task_B is
+   Entry Wait_For_A;
+end Task_B;
 
 Task body Task_A is
 begin
@@ -1762,6 +1795,11 @@ begin
    or
       delay 1.0; -- Timeout to avoid deadlock
       Put_Line("Timeout in Task_B");
+   end select;
+   select
+      accept Wait_For_A;
+   or
+      delay 1.0;
    end select;
 end Task_B;
 ```
@@ -1805,7 +1843,7 @@ end Low_Priority;
 
 ```ada
 protected Shared_Data is
-   pragma Priority_Ceiling(10); -- Set ceiling priority
+   pragma Priority(10); -- Ceiling priority (with pragma Locking_Policy(Ceiling_Locking))
    procedure Update(Value : Integer);
 private
    Data : Integer;
@@ -1822,18 +1860,18 @@ The following LLM-generated Ada code has an **off-by-one error**. Fix it to iter
 **Buggy Code:**
 
 ```ada
-Array : array(1..10) of Integer := (1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+Arr : array(1..10) of Integer := (1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
 
 for I in 1..9 loop -- Misses the last element
-   Put_Line(Integer'Image(Array(I)));
+   Put_Line(Integer'Image(Arr(I)));
 end loop;
 ```
 
 **Fixed Code:**
 
 ```ada
-for I in Array'Range loop -- Uses the full range
-   Put_Line(Integer'Image(Array(I)));
+for I in Arr'Range loop -- Uses the full range
+   Put_Line(Integer'Image(Arr(I)));
 end loop;
 ```
 

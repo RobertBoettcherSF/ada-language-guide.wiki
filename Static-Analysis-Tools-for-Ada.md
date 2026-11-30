@@ -121,8 +121,8 @@ alr with spark
 
 1. **Annotate your Ada code** with SPARK-specific pragma and contracts:
   ```ada
-   with SPARK; use SPARK;
-  
+   pragma SPARK_Mode (On);
+
    procedure Increment (X : in out Integer) with
      Pre  => X < Integer'Last,
      Post => X = X'Old + 1
@@ -260,20 +260,26 @@ alr with libadalang
 
 1. **Write a custom analysis tool** in Ada using Libadalang’s API:
   ```ada
-   with Libadalang.Analysis; use Libadalang.Analysis;
-  
-   procedure Analyze_Code is
-      Context : Analysis_Context'Class := Create_Context;
-      Unit    : Analysis_Unit'Class := Context.Get_From_File ("my_file.adb");
-   begin
-      -- Traverse the AST and perform analysis
-      for Node of Unit.Root iterate
-         -- Example: Print all identifiers
-         if Node.Kind = Ada_Identifier then
-            Put_Line("Found identifier: " & Node.Text);
-         end if;
-      end loop;
-   end Analyze_Code;
+  with Ada.Text_IO;          use Ada.Text_IO;
+  with Libadalang.Analysis; use Libadalang.Analysis;
+  with Libadalang.Common;   use Libadalang.Common;
+
+  procedure Analyze_Code is
+     Context : constant Analysis_Context := Create_Context;
+     Unit    : constant Analysis_Unit := Context.Get_From_File ("my_file.adb");
+
+     function Visit (Node : Ada_Node'Class) return Visit_Status is
+     begin
+        -- Example: Print all identifiers
+        if Node.Kind = Ada_Identifier then
+           Put_Line ("Found identifier: " & Node.Image);
+        end if;
+        return Into;
+     end Visit;
+  begin
+     -- Traverse the AST and perform analysis
+     Unit.Root.Traverse (Visit'Access);
+  end Analyze_Code;
   ```
 2. **Compile and run** your analysis tool.
 
@@ -332,19 +338,18 @@ If your project uses **GPRbuild**, you can integrate static analysis tools into 
    package Builder is
       for Switches ("Ada") use ("-g"); -- Enable debug symbols
    end Builder;
-  
+
    package Compiler is
       for Default_Switches ("Ada") use ("-gnatwa"); -- Enable all warnings
    end Compiler;
-  
-   -- Run GNATcheck after build
-   package Post_Build is
-      for Command ("gnatcheck") use ("gnatcheck -P my_project.gpr");
-   end Post_Build;
+
+   -- GPRbuild has no post-build hook: run GNATcheck as a separate step
+   -- (see below)
   ```
-2. **Rebuild your project** to trigger the analysis:
+2. **Build, then run GNATcheck** as a separate step:
   ```bash
    gprbuild -P my_project.gpr
+   gnatcheck -P my_project.gpr
   ```
 
 ---
@@ -355,11 +360,12 @@ If your project uses **Alire**, you can add static analysis as a custom command:
 
 1. **Add a script** to run analysis tools in your project’s `alire.toml`:
   ```toml
-   [build-switches]
-   "-g" = true
-  
-   [post-build]
-   command = "gnatcheck -P my_project.gpr"
+  [build-switches]
+  "*".debug_info = "Yes"
+
+  [[actions]]
+  type = "post-build"
+  command = ["gnatcheck", "-P", "my_project.gpr"]
   ```
 2. **Run the analysis** after building:
   ```bash
@@ -400,10 +406,10 @@ If your project uses **Alire**, you can add static analysis as a custom command:
 - [**AdaControl GitHub**](https://github.com/AdaCore/ada-control): Source code and issue tracker.
 - [**Libadalang GitHub**](https://github.com/AdaCore/libadalang): Source code and examples.
 - [**SonarQube Ada Plugin**](https://www.sonarqube.org/): SonarQube documentation.
-- [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide): Contribute or report issues.
+- [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide): Contribute or report issues.
 
 ---
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

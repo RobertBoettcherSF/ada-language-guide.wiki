@@ -94,7 +94,7 @@ use Integer_Vectors;
 | ---------------------- | --------------------------------- | ------------------------------------------------- |
 | **`Append`**           | Add an element to the end.        | `V.Append(42);`                                   |
 | **`Prepend`**          | Add an element to the beginning.  | `V.Prepend(10);`                                  |
-| **`Insert`**           | Insert an element at a position.  | `V.Insert(Index => 2, New_Item => 99);`           |
+| **`Insert`**           | Insert an element at a position.  | `V.Insert(Before => 2, New_Item => 99);`           |
 | **`Delete`**           | Remove an element at a position.  | `V.Delete(Index => 1);`                           |
 | **`Replace_Element`**  | Replace an element at a position. | `V.Replace_Element(Index => 0, New_Item => 100);` |
 | **`Element`**          | Get an element at a position.     | `X := V.Element(Index => 0);`                     |
@@ -128,10 +128,10 @@ begin
    V.Append(30);
 
    -- Insert at position 1
-   V.Insert(Index => 1, New_Item => 15);
+   V.Insert(Before => 1, New_Item => 15);
 
    -- Iterate over the vector
-   for I in 0..V.Length - 1 loop
+   for I in V.First_Index .. V.Last_Index loop
       Put_Line("V(" & Natural'Image(I) & ") = " & Integer'Image(V.Element(Index => I)));
    end loop;
 
@@ -160,9 +160,9 @@ end Vector_Example;
 ### **Declaration**
 
 ```ada
-with Ada.Containers.Doubly_Linked_Lists;
+with Ada.Containers.Indefinite_Doubly_Linked_Lists;
 
-package String_Lists is new Ada.Containers.Doubly_Linked_Lists(
+package String_Lists is new Ada.Containers.Indefinite_Doubly_Linked_Lists(
    Element_Type => String);
 use String_Lists;
 ```
@@ -192,12 +192,12 @@ use String_Lists;
 ### **Example: Using Doubly Linked Lists**
 
 ```ada
-with Ada.Containers.Doubly_Linked_Lists;
+with Ada.Containers.Indefinite_Doubly_Linked_Lists;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure List_Example is
    -- Instantiate a list of strings
-   package String_Lists is new Ada.Containers.Doubly_Linked_Lists(
+   package String_Lists is new Ada.Containers.Indefinite_Doubly_Linked_Lists(
       Element_Type => String);
    use String_Lists;
 
@@ -245,18 +245,15 @@ end List_Example;
 ### **Declaration**
 
 ```ada
-with Ada.Containers.Hashed_Maps;
+with Ada.Containers.Indefinite_Hashed_Maps;
+with Ada.Strings.Hash;
 
-function Hash (Key : String) return Hash_Type is
-   -- Custom hash function for String keys
-begin
-   return Hash_Type(String'Length(Key));
-end Hash;
-
-package String_To_Integer_Maps is new Ada.Containers.Hashed_Maps(
+-- String keys are indefinite, so use the Indefinite_ version;
+-- Ada.Strings.Hash is the standard hash function for String
+package String_To_Integer_Maps is new Ada.Containers.Indefinite_Hashed_Maps(
    Key_Type        => String,
    Element_Type    => Integer,
-   Hash            => Hash,
+   Hash            => Ada.Strings.Hash,
    Equivalent_Keys => "=");
 use String_To_Integer_Maps;
 ```
@@ -289,18 +286,18 @@ use String_To_Integer_Maps;
 ### **Example: Using Hashed Maps**
 
 ```ada
-with Ada.Containers.Hashed_Maps;
+with Ada.Containers.Indefinite_Hashed_Maps;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Map_Example is
    -- Define a hash function for String
    function Hash (Key : String) return Ada.Containers.Hash_Type is
    begin
-      return Ada.Containers.Hash_Type(String'Length(Key));
+      return Ada.Containers.Hash_Type(Key'Length);  -- poor hash: use Ada.Strings.Hash in real code
    end Hash;
 
    -- Instantiate a map from String to Integer
-   package String_To_Integer_Maps is new Ada.Containers.Hashed_Maps(
+   package String_To_Integer_Maps is new Ada.Containers.Indefinite_Hashed_Maps(
       Key_Type        => String,
       Element_Type    => Integer,
       Hash            => Hash,
@@ -352,9 +349,9 @@ end Map_Example;
 ### **Declaration**
 
 ```ada
-with Ada.Containers.Ordered_Maps;
+with Ada.Containers.Indefinite_Ordered_Maps;
 
-package Ordered_String_To_Integer_Maps is new Ada.Containers.Ordered_Maps(
+package Ordered_String_To_Integer_Maps is new Ada.Containers.Indefinite_Ordered_Maps(
    Key_Type        => String,
    Element_Type    => Integer,
    "<"             => "<");  -- Use default string comparison
@@ -383,12 +380,12 @@ Same as `Hashed_Maps`, but with **sorted iteration** (elements are traversed in 
 ### **Example: Using Ordered Maps**
 
 ```ada
-with Ada.Containers.Ordered_Maps;
+with Ada.Containers.Indefinite_Ordered_Maps;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Ordered_Map_Example is
    -- Instantiate an ordered map from String to Integer
-   package Ordered_Maps is new Ada.Containers.Ordered_Maps(
+   package Ordered_Maps is new Ada.Containers.Indefinite_Ordered_Maps(
       Key_Type     => String,
       Element_Type => Integer,
       "<"          => "<");
@@ -430,9 +427,9 @@ Zebra =>  1
 ```ada
 with Ada.Containers.Hashed_Sets;
 
-function Hash (Element : Integer) return Hash_Type is
+function Hash (Element : Integer) return Ada.Containers.Hash_Type is
 begin
-   return Hash_Type(Element);
+   return Ada.Containers.Hash_Type(abs Element);
 end Hash;
 
 package Integer_Sets is new Ada.Containers.Hashed_Sets(
@@ -585,9 +582,9 @@ All containers support **iteration** using cursors. The general pattern is:
 
 ```ada
 C := Container.First;
-while Container.Has_Element(C) loop
+while Has_Element(C) loop
    -- Process Container.Element(C)
-   C := Container.Next(C);
+   C := Next(C);
 end loop;
 ```
 
@@ -613,6 +610,7 @@ Container.Iterate(Process_Element'Access);
 
 ```ada
 with Ada.Containers.Vectors;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Iterate_Vector is
    package Integer_Vectors is new Ada.Containers.Vectors(
@@ -702,6 +700,7 @@ end Memory_Safe;
 with Ada.Containers.Hashed_Maps;
 with Ada.Text_IO; use Ada.Text_IO;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Strings.Fixed; use Ada.Strings.Fixed;  -- Index on String
 
 procedure Word_Frequency is
    -- Define a hash function for Unbounded_String
@@ -763,10 +762,10 @@ end Word_Frequency;
 **Output:**
 
 ```
-ada =>  2
 is =>  2
-great =>  1
 and =>  1
+ada =>  2
+great =>  1
 powerful =>  1
 ```
 
@@ -782,14 +781,14 @@ procedure Priority_Queue_Example is
    -- Define a priority type
    type Priority is range 1..10;
 
-   -- Define a task type with priority
-   type Task is record
+   -- Define a job type with priority ("task" is a reserved word)
+   type Job is record
       ID : Integer;
       P  : Priority;
    end record;
 
    -- Define ordering for tasks (higher priority first)
-   function "<" (Left, Right : Task) return Boolean is
+   function "<" (Left, Right : Job) return Boolean is
    begin
       if Left.P = Right.P then
          return Left.ID < Right.ID;
@@ -800,7 +799,7 @@ procedure Priority_Queue_Example is
 
    -- Instantiate an ordered set of tasks
    package Task_Queues is new Ada.Containers.Ordered_Sets(
-      Element_Type => Task,
+      Element_Type => Job,
       "<"          => "<");
    use Task_Queues;
 
@@ -808,15 +807,15 @@ procedure Priority_Queue_Example is
    C : Cursor;
 begin
    -- Add tasks with priorities
-   Q.Insert(Task'(ID => 1, P => 3));
-   Q.Insert(Task'(ID => 2, P => 1));
-   Q.Insert(Task'(ID => 3, P => 2));
+   Q.Insert(Job'(ID => 1, P => 3));
+   Q.Insert(Job'(ID => 2, P => 1));
+   Q.Insert(Job'(ID => 3, P => 2));
 
    -- Process tasks in priority order
    C := Q.First;
    while Has_Element(C) loop
       declare
-         T : Task := Element(C);
+         T : Job := Element(C);
       begin
          Put_Line("Processing Task " & Integer'Image(T.ID) & " (Priority: " & Priority'Image(T.P) & ")");
       end;
@@ -873,38 +872,35 @@ Processing Task 2 (Priority:  1)
 
 ## **17. Advanced Topics**
 
-### **1. Custom Allocators**
+### **1. Controlling Memory Allocation**
 
-You can provide a **custom allocator** for containers to control memory allocation:
+The standard containers have **no allocator parameter** (there is no `Ada.Containers.Allocators`). To avoid the heap, use a **bounded** container:
 
 ```ada
-with Ada.Containers.Vectors;
-with Ada.Containers.Allocators;
+with Ada.Containers.Bounded_Vectors;
 
--- Define a custom allocator
-package My_Allocator is new Ada.Containers.Allocators(
-   Storage_Pool => My_Storage_Pool);
-
--- Use the allocator in a vector
-package Custom_Vectors is new Ada.Containers.Vectors(
+-- The standard containers have no allocator parameter.
+-- To avoid heap allocation, use a bounded container with a fixed capacity:
+package Bounded_Int_Vectors is new Ada.Containers.Bounded_Vectors(
    Index_Type   => Natural,
-   Element_Type => Integer,
-   Allocator    => My_Allocator);
+   Element_Type => Integer);
+
+V : Bounded_Int_Vectors.Vector(Capacity => 100);
 ```
 
 ---
 
 ### **2. Indefinite Containers**
 
-For **indefinite types** (e.g., `String`, `Unbounded_String`), use:
+For **indefinite types** (e.g., `String`, class-wide types), use the `Indefinite_` versions (Ada 2005+):
 
-- **`Ada.Containers.Vectors`** with `Element_Type => String` (requires Ada 2012+).
-- **`Ada.Containers.Hashed_Maps`** with `Key_Type => String`.
+- **`Ada.Containers.Indefinite_Vectors`** with `Element_Type => String`.
+- **`Ada.Containers.Indefinite_Hashed_Maps`** with `Key_Type => String`.
 
 Example:
 
 ```ada
-package String_Vectors is new Ada.Containers.Vectors(
+package String_Vectors is new Ada.Containers.Indefinite_Vectors(
    Index_Type   => Natural,
    Element_Type => String);
 ```
@@ -927,8 +923,10 @@ V : Vector := [1, 2, 3, 4];
 For **parallel processing**, you can use `Ada.Containers` with **Ada’s tasking** or **parallel loops** (Ada 2022+):
 
 ```ada
--- Parallel iteration (conceptual, requires Ada 2022+)
-V.Iterate(Process_Element'Access, Parallel => True);
+-- Parallel iteration (Ada 2022 syntax; GNAT 14 does not implement it yet)
+parallel for E of V loop
+   Process_Element (E);
+end loop;
 ```
 
 ---
@@ -964,7 +962,7 @@ V.Iterate(Process_Element'Access, Parallel => True);
 
 ### **Q: Can I use `Ada.Containers` with indefinite types (e.g., `String`)?**
 
-A: Yes! Use `Ada.Containers.Vectors` or `Ada.Containers.Hashed_Maps` with `Element_Type => String` (Ada 2012+). For earlier Ada versions, use `Ada.Strings.Unbounded.Unbounded_String`.
+A: Yes, but `String` is indefinite: use `Ada.Containers.Indefinite_Vectors` or `Ada.Containers.Indefinite_Hashed_Maps` (Ada 2005+), or store `Ada.Strings.Unbounded.Unbounded_String` in the ordinary containers.
 
 ### **Q: How do I sort a vector?**
 
@@ -981,9 +979,9 @@ A: Use a loop with `Element` and `Index`, or write a helper function:
 ```ada
 function Find (V : Vector; E : Element_Type) return Cursor is
 begin
-   for C in 1..V.Length loop
-      if V.Element(Index => C - 1) = E then
-         return V.To_Cursor(Index => C - 1);
+   for I in V.First_Index .. V.Last_Index loop
+      if V.Element(Index => I) = E then
+         return V.To_Cursor(Index => I);
       end if;
    end loop;
    return No_Element;

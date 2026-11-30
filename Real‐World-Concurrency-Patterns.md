@@ -144,36 +144,31 @@ A classic pattern where one task (producer) generates data and another (consumer
 **Implementation Using Protected Objects:**
 
 ```ada
+type Item_Array is array(1..10) of Integer;
+
 protected Buffer is
-   procedure Add(Item : in Integer);
-   function Remove return Integer;
+   entry Add(Item : in Integer);       -- waits while the buffer is full
+   entry Remove(Item : out Integer);   -- waits while it is empty
+                                       -- (a function cannot change state)
 private
-   Items : array(1..10) of Integer;
+   Items : Item_Array;
    Head, Tail : Integer := 1;
    Count : Integer := 0;
 end Buffer;
 
 protected body Buffer is
-   procedure Add(Item : in Integer) is
+   entry Add(Item : in Integer) when Count < 10 is
    begin
-      if Count = 10 then
-         raise Buffer_Full;
-      end if;
       Items(Tail) := Item;
       Tail := (Tail mod 10) + 1;
       Count := Count + 1;
    end Add;
 
-   function Remove return Integer is
-      Item : Integer;
+   entry Remove(Item : out Integer) when Count > 0 is
    begin
-      if Count = 0 then
-         raise Buffer_Empty;
-      end if;
       Item := Items(Head);
       Head := (Head mod 10) + 1;
       Count := Count - 1;
-      return Item;
    end Remove;
 end Buffer;
 
@@ -192,13 +187,10 @@ Task Consumer;
 Task body Consumer is
    Item : Integer;
 begin
-   loop
-      Item := Buffer.Remove;
+   for I in 1..100 loop
+      Buffer.Remove(Item);
       Put_Line("Consumed: " & Integer'Image(Item));
    end loop;
-exception
-   when Buffer_Empty =>
-      delay 0.1;
 end Consumer;
 ```
 
@@ -217,38 +209,25 @@ This pattern manages access to a shared resource where multiple readers can acce
 **Implementation Using Protected Objects:**
 
 ```ada
+-- Protected objects implement this pattern directly: functions may run
+-- concurrently (readers), procedures and entries get exclusive access
+-- (writers). No explicit counters or waiting are needed.
 protected Shared_Data is
    procedure Write(Data : in Integer);
    function Read return Integer;
 private
    Value : Integer := 0;
-   Readers : Integer := 0;
-   Writing : Boolean := False;
 end Shared_Data;
 
 protected body Shared_Data is
    procedure Write(Data : in Integer) is
    begin
-      if Readers > 0 or Writing then
-         delay 0.1; -- Wait (simplified for example)
-      end if;
-      Writing := True;
       Value := Data;
-      Writing := False;
    end Write;
 
    function Read return Integer is
    begin
-      while Writing loop
-         delay 0.1; -- Wait (simplified for example)
-      end loop;
-      Readers := Readers + 1;
-      declare
-         Result : Integer := Value;
-      begin
-         Readers := Readers - 1;
-         return Result;
-      end;
+      return Value;
    end Read;
 end Shared_Data;
 ```
@@ -274,27 +253,10 @@ type Work_Item is record
    Data : Integer;
 end record;
 
--- Master task
-Task Master;
-Task body Master is
-   Workers : array(1..5) of Worker_Task;
-   Results : array(1..100) of Integer;
-begin
-   for I in 1..100 loop
-      -- Distribute work to workers
-      Workers((I mod 5) + 1).Assign_Work(Work_Item'(ID => I, Data => I * 2));
-   end loop;
-
-   -- Collect results (simplified)
-   for I in 1..100 loop
-      Results(I) := Workers((I mod 5) + 1).Get_Result;
-   end loop;
-end Master;
-
--- Worker task type
+-- Worker task type (declared before Master uses it)
 Task type Worker_Task is
    Entry Assign_Work(Item : in Work_Item);
-   Entry Get_Result return Integer;
+   Entry Get_Result(Value : out Integer);  -- entries cannot return values
 end Worker_Task;
 
 Task body Worker_Task is
@@ -302,18 +264,39 @@ Task body Worker_Task is
    Result : Integer;
 begin
    loop
-      accept Assign_Work(Item : in Work_Item) do
-         Current_Work := Item;
-      end Assign_Work;
+      select
+         accept Assign_Work(Item : in Work_Item) do
+            Current_Work := Item;
+         end Assign_Work;
+      or
+         terminate;
+      end select;
 
       -- Process work
       Result := Current_Work.Data * 2;
 
-      accept Get_Result return Integer do
-         return Result;
+      accept Get_Result(Value : out Integer) do
+         Value := Result;
       end Get_Result;
    end loop;
 end Worker_Task;
+
+-- Master task
+Task Master;
+Task body Master is
+   Workers : array(1..5) of Worker_Task;
+   Results : array(1..100) of Integer;
+begin
+   -- Work in rounds: each worker takes one item, then hands back its result
+   for Round in 0 .. 19 loop
+      for W in Workers'Range loop
+         Workers(W).Assign_Work(Work_Item'(ID => Round * 5 + W, Data => (Round * 5 + W) * 2));
+      end loop;
+      for W in Workers'Range loop
+         Workers(W).Get_Result(Results(Round * 5 + W));
+      end loop;
+   end loop;
+end Master;
 ```
 
 **Use Case:**
@@ -400,22 +383,19 @@ protected Barrier is
    procedure Reset(Count : in Integer);
 private
    Max_Count : Integer := 0;
-   Current_Count : Integer := 0;
+   Releasing : Boolean := False;
 end Barrier;
 
 protected body Barrier is
-   Entry Wait when Current_Count < Max_Count is
+   -- Opens when Max_Count tasks are queued; the last one released closes it
+   Entry Wait when Wait'Count = Max_Count or Releasing is
    begin
-      Current_Count := Current_Count + 1;
-      if Current_Count = Max_Count then
-         Current_Count := 0; -- Reset for next barrier
-      end if;
+      Releasing := Wait'Count > 0;
    end Wait;
 
    procedure Reset(Count : in Integer) is
    begin
       Max_Count := Count;
-      Current_Count := 0;
    end Reset;
 end Barrier;
 
@@ -436,12 +416,14 @@ end Worker;
 
 -- Main procedure
 procedure Main is
-   Workers : array(1..5) of Worker(1..5);
+   W1 : Worker(1);
+   W2 : Worker(2);
+   W3 : Worker(3);
+   W4 : Worker(4);
+   W5 : Worker(5);
 begin
    Barrier.Reset(5);
-   for W of Workers loop
-      W.Start;
-   end loop;
+   W1.Start; W2.Start; W3.Start; W4.Start; W5.Start;
 end Main;
 ```
 
@@ -513,10 +495,10 @@ end select;
 ### **6.3 Priority Inversion**
 
 - **Cause**: A low-priority task holds a resource needed by a high-priority task, causing the high-priority task to wait indefinitely.
-- **Solution**: Use the `Priority_Ceiling` pragma for protected objects to ensure the ceiling priority is high enough.
+- **Solution**: Give protected objects a ceiling priority with `pragma Priority` (or the `Priority` aspect) under `pragma Locking_Policy (Ceiling_Locking)`.
   ```ada
   protected My_Protected is
-     pragma Priority_Ceiling(15);
+     pragma Priority(15);  -- ceiling priority (with Ceiling_Locking)
      -- Operations
   end My_Protected;
   ```
@@ -578,13 +560,16 @@ procedure Main is
    begin
       Remote_Task.Do_Work; -- Remote call
    end Local_Task;
+begin
+   null;
 end Main;
 
 -- On Partition B
-package Remote_Task is
+package Remote_Task with Remote_Call_Interface is  -- callable from other partitions
    procedure Do_Work;
 end Remote_Task;
 
+with Ada.Text_IO; use Ada.Text_IO;
 package body Remote_Task is
    procedure Do_Work is
    begin

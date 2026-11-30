@@ -326,7 +326,7 @@ These projects cover **a variety of other use cases** for Ada.
 | [**Alire Index**](https://alire.ada.dev/crates)                                                          | **Index of Ada crates** for Alire.                            | [alire.ada.dev/crates](https://alire.ada.dev/crates)                           |
 | [**Ada Open-Source Directory**](https://www.adaic.org/resources/open-source/)                            | **Directory of open-source Ada projects**.                    | [AdaIC Open-Source](https://www.adaic.org/resources/open-source/)              |
 | [**Ada Wiki: Open-Source Projects**](https://en.wikibooks.org/wiki/Ada_Programming/Open_Source_Projects) | **List of open-source Ada projects** on the Ada Wiki.         | [Ada Wiki](https://en.wikibooks.org/wiki/Ada_Programming/Open_Source_Projects) |
-| [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide)               | **This guide!**                                               | [Ada Language Guide](https://github.com/RobertBoettcher/ada-language-guide)    |
+| [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide)               | **This guide!**                                               | [Ada Language Guide](https://github.com/RobertBoettcherSF/ada-language-guide)    |
 
 
 ---
@@ -357,4 +357,4 @@ These projects cover **a variety of other use cases** for Ada.
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? **Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide)** or open an issue! If you know of other open-source Ada projects not listed here, feel free to **add them to this list** or submit a PR.
+Found an issue or have suggestions for improving this guide? **Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide)** or open an issue! If you know of other open-source Ada projects not listed here, feel free to **add them to this list** or submit a PR.

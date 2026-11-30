@@ -284,27 +284,56 @@ Testing is **critical** for ensuring the reliability of Ada code. Follow these b
 3. **Automate Testing**: Use **CI/CD pipelines** (e.g., GitHub Actions) to run tests automatically.
 4. **Example: Writing an AUnit Test**
   ```ada
-   with AUnit.Test_Cases; use AUnit.Test_Cases;
-  
-   procedure Test_Example is
-      type Simple_Test is new Test_Case with null record;
-      procedure Register_Tests (Test : in out Simple_Test) is
-      begin
-         Register_Routine (Test, Test_Procedure'Access, "Test description");
-      end Register_Tests;
-  
-      procedure Test_Procedure (Test : in out Test_Cases.Test_Case'Class) is
-      begin
-         -- Test logic here
-         Assert (1 + 1 = 2, "1 + 1 should equal 2");
-      end Test_Procedure;
-  
-      Test_Suite : aliased Test_Suite;
-      Tests : Test_Cases.Test_Case_Access := new Simple_Test;
-   begin
-      Add_Test (Test_Suite'Access, Tests);
-      Run_Test_Suite (Test_Suite'Access);
-   end Test_Example;
+  -- simple_tests.ads
+  with AUnit;            use AUnit;
+  with AUnit.Test_Cases; use AUnit.Test_Cases;
+
+  package Simple_Tests is
+     type Simple_Test is new Test_Case with null record;
+     overriding procedure Register_Tests (Test : in out Simple_Test);
+     overriding function Name (Test : Simple_Test) return Message_String;
+  end Simple_Tests;
+
+  -- simple_tests.adb
+  with AUnit.Assertions; use AUnit.Assertions;
+
+  package body Simple_Tests is
+     procedure Test_Procedure (Test : in out Test_Case'Class) is
+        pragma Unreferenced (Test);
+     begin
+        -- Test logic here
+        Assert (1 + 1 = 2, "1 + 1 should equal 2");
+     end Test_Procedure;
+
+     overriding procedure Register_Tests (Test : in out Simple_Test) is
+        use AUnit.Test_Cases.Registration;
+     begin
+        Register_Routine (Test, Test_Procedure'Access, "Test description");
+     end Register_Tests;
+
+     overriding function Name (Test : Simple_Test) return Message_String is
+       (Format ("Simple_Test"));
+  end Simple_Tests;
+
+  -- test_example.adb
+  with AUnit.Reporter.Text;
+  with AUnit.Run;
+  with AUnit.Test_Suites; use AUnit.Test_Suites;
+  with Simple_Tests;
+
+  procedure Test_Example is
+     function Suite return Access_Test_Suite is
+        S : constant Access_Test_Suite := new Test_Suite;
+     begin
+        S.Add_Test (new Simple_Tests.Simple_Test);
+        return S;
+     end Suite;
+
+     procedure Run is new AUnit.Run.Test_Runner (Suite);
+     Reporter : AUnit.Reporter.Text.Text_Reporter;
+  begin
+     Run (Reporter);
+  end Test_Example;
   ```
 
 ---
@@ -548,7 +577,7 @@ Share your **knowledge and experiences** with Ada by writing:
 | [**Open Source Guide**](https://opensource.guide/)                                         | Best practices for open-source contributions.            | [Open Source Guide](https://opensource.guide/)                                     |
 | [**Ada Style Guide**](https://www.adacore.com/uploads/tech-papers/Ada-Style-Guide.pdf)     | Coding standards for Ada.                                | [Ada Style Guide](https://www.adacore.com/uploads/tech-papers/Ada-Style-Guide.pdf) |
 | [**Ada Wiki**](https://en.wikibooks.org/wiki/Ada_Programming)                              | Community-driven wiki for Ada.                           | [Ada Wiki](https://en.wikibooks.org/wiki/Ada_Programming)                          |
-| [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide) | Contribute to this guide!                                | [Ada Language Guide](https://github.com/RobertBoettcher/ada-language-guide)        |
+| [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide) | Contribute to this guide!                                | [Ada Language Guide](https://github.com/RobertBoettcherSF/ada-language-guide)        |
 
 
 ---
@@ -567,4 +596,4 @@ Contributing to the Ada ecosystem can lead to **recognition and rewards**, such 
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue! If you’re new to contributing, start small—every bit of help counts!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue! If you’re new to contributing, start small—every bit of help counts!

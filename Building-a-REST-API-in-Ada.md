@@ -23,12 +23,10 @@ Ada has several libraries and frameworks for building REST APIs. Below is a comp
 
 | **Library/Framework**                                                     | **Description**                                                                     | **License** | **GitHub Repository**                                                   | **Key Features**                                      |
 | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- | ----------------------------------------------------- |
-| [**AWA (Ada Web Application)**](https://github.com/Componolit/AWA)        | Modern web framework for Ada, inspired by **Ruby on Rails** and **Python Flask**.   | MIT         | [Componolit/AWA](https://github.com/Componolit/AWA)                     | Routing, middleware, JSON support, WebSockets.        |
-| [**Ada Server Faces (ASF)**](https://github.com/Adacore/ada-server-faces) | **Model-View-Controller (MVC)** framework for Ada, similar to **JavaServer Faces**. | GPL         | [Adacore/ada-server-faces](https://github.com/Adacore/ada-server-faces) | MVC architecture, templating, REST support.           |
+| [**AWA (Ada Web Application)**](https://github.com/stcarrez/ada-awa) | Full web application framework (users, permissions, ORM) built on AWS, ASF and ADO. | Apache-2.0 | [stcarrez/ada-awa](https://github.com/stcarrez/ada-awa) | Large framework; more than a plain REST API needs. |
+| [**Ada Server Faces (ASF)**](https://github.com/stcarrez/ada-asf) | **Model-View-Controller (MVC)** framework for Ada, similar to **JavaServer Faces**. | Apache-2.0 | [stcarrez/ada-asf](https://github.com/stcarrez/ada-asf) | MVC architecture, templating, REST support. |
 | [**AWS (Ada Web Server)**](https://github.com/AdaCore/aws)                | **Mature web server framework** with support for REST, SOAP, and dynamic content.   | GPL         | [Adacore/aws](https://github.com/AdaCore/aws)                           | Modular, extensible, supports CGI, FastCGI, and REST. |
-| [**HAC (HTTP Ada Client)**](https://github.com/Componolit/HAC)            | **HTTP client library** for Ada, useful for testing APIs.                           | MIT         | [Componolit/HAC](https://github.com/Componolit/HAC)                     | Easy-to-use, supports HTTP/1.1, chunked responses.    |
-| [**Ada REST**](https://github.com/BlakeMcBride/Ada_REST)                  | Lightweight **REST server** library.                                                | MIT         | [BlakeMcBride/Ada\_REST](https://github.com/BlakeMcBride/Ada_REST)      | Simple, minimal dependencies.                         |
-| [**Alire: EWWW**](https://alire.ada.dev/crates/ewww)                      | **Embedded web server** for Ada.                                                    | MIT         | [Alire: EWWW](https://alire.ada.dev/crates/ewww)                        | Lightweight, suitable for embedded REST APIs.         |
+| **AWS.Client** (part of AWS) | **HTTP client** included in AWS, useful for testing APIs. | GPL-3.0 + runtime exception | [AdaCore/aws](https://github.com/AdaCore/aws) | GET/POST/PUT/DELETE, HTTPS. |
 
 
 ---
@@ -43,19 +41,19 @@ Before you begin, ensure you have the following installed:
 2. [**Alire**](Using-Alire:-Ada%E2%80%99s-Package-Manager) (Ada package manager).
 3. **A text editor or IDE** (e.g., VSCode with the [Ada extension](Ada-in-VSCode:-Extensions-and-Setup), GNAT Studio).
 
-### **B. Installing AWA (Recommended for REST APIs)**
+### **B. Installing AWS (Recommended for REST APIs)**
 
-AWA is a **modern, easy-to-use** framework for building REST APIs in Ada. Install it using **Alire**:
+AWS (Ada Web Server) is a **mature, widely used** web server library for Ada. Install it using **Alire**:
 
 ```bash
-alr with awa
+alr with aws
 ```
 
-This will fetch AWA and its dependencies.
+This will fetch AWS and its dependencies.
 
 ---
 
-## **4. Creating a Simple REST API with AWA**
+## **4. Creating a Simple REST API with AWS**
 
 ### **A. Project Setup**
 
@@ -64,63 +62,85 @@ This will fetch AWA and its dependencies.
    alr new ada_rest_api --bin
    cd ada_rest_api
   ```
-2. **Add AWA as a dependency:**
+2. **Add AWS as a dependency:**
   ```bash
-   alr with awa
+  alr with aws
   ```
-3. **Update your `alire.toml` file** to include AWA:
+3. **Check your `alire.toml` file**; `alr with` added the dependency:
   ```toml
-   name = "ada_rest_api"
-   description = "A simple REST API in Ada"
-   version = "0.1.0-dev"
-   authors = ["Your Name"]
-  
-   [[depends-on]]
-   awa = "~2.0"
+  name = "ada_rest_api"
+  description = "A simple REST API in Ada"
+  version = "0.1.0-dev"
+  authors = ["Your Name"]
+
+  [[depends-on]]
+  aws = "*"
   ```
 
 ---
 
-### **B. Basic AWA Server**
+### **B. Basic AWS Server**
 
 Create a file named `src/server.adb` with the following content to start a **basic HTTP server**:
 
 ```ada
-with AWA.App;
-with AWA.Responses;
+with AWS.Response;
+with AWS.Status;
+
+package Handlers is
+   -- AWS calls one callback for every request
+   function Router (Request : AWS.Status.Data) return AWS.Response.Data;
+end Handlers;
+
+with AWS.MIME;
+with AWS.Messages;
+
+package body Handlers is
+   use type AWS.Status.Request_Method;
+
+   -- Handler for the root route
+   function Root_Handler return AWS.Response.Data is
+     (AWS.Response.Build (AWS.MIME.Text_Plain, "Hello from Ada REST API!"));
+
+   -- Handler for a GET request
+   function Get_Handler return AWS.Response.Data is
+     (AWS.Response.Build (AWS.MIME.Text_Plain, "This is a GET request."));
+
+   -- Handler for a POST request
+   function Post_Handler return AWS.Response.Data is
+     (AWS.Response.Build (AWS.MIME.Text_Plain, "This is a POST request."));
+
+   -- Map routes to handlers
+   function Router (Request : AWS.Status.Data) return AWS.Response.Data is
+      URI    : constant String := AWS.Status.URI (Request);
+      Method : constant AWS.Status.Request_Method := AWS.Status.Method (Request);
+   begin
+      if URI = "/" then
+         return Root_Handler;
+      elsif URI = "/get" and then Method = AWS.Status.GET then
+         return Get_Handler;
+      elsif URI = "/post" and then Method = AWS.Status.POST then
+         return Post_Handler;
+      else
+         return AWS.Response.Acknowledge (AWS.Messages.S404, "Not found");
+      end if;
+   end Router;
+end Handlers;
+
+with AWS.Server;
+with Handlers;
 
 procedure Server is
-   use AWA;
-   use AWA.Responses;
-
-   -- Define a simple handler for the root route
-   function Root_Handler (Request : Request'Class) return Response'Class is
-   begin
-      return OK ("Hello from Ada REST API!");
-   end Root_Handler;
-
-   -- Define a handler for a GET request
-   function Get_Handler (Request : Request'Class) return Response'Class is
-   begin
-      return OK ("This is a GET request.");
-   end Get_Handler;
-
-   -- Define a handler for a POST request
-   function Post_Handler (Request : Request'Class) return Response'Class is
-   begin
-      return OK ("This is a POST request.");
-   end Post_Handler;
-
-   -- Create the AWA application
-   App : AWA.App.Application;
+   Web_Server : AWS.Server.HTTP;
 begin
-   -- Map routes to handlers
-   App.Map ("/", Root_Handler'Access);
-   App.Map ("/get", Get_Handler'Access, Methods => (GET));
-   App.Map ("/post", Post_Handler'Access, Methods => (POST));
-
    -- Start the server on port 8080
-   App.Start (Port => 8080);
+   AWS.Server.Start (Web_Server,
+                     Name     => "Ada REST API",
+                     Callback => Handlers.Router'Access,
+                     Port     => 8080);
+
+   -- Serve until the process is stopped (Ctrl+C)
+   AWS.Server.Wait (AWS.Server.Forever);
 end Server;
 ```
 
@@ -143,64 +163,70 @@ end Server;
 
 ## **5. Handling HTTP Methods**
 
-AWA supports all **HTTP methods** (GET, POST, PUT, DELETE, etc.). Below are examples of how to handle each method.
+AWS hands every request to your callback; `AWS.Status.Method` tells you the **HTTP method** (GET, POST, PUT, DELETE, etc.). Below are examples of handlers for each method.
 
 ### **A. GET Request**
 
 ```ada
-function Get_Handler (Request : Request'Class) return Response'Class is
+function Get_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
 begin
-   return OK ("GET request received.");
+   return AWS.Response.Build (AWS.MIME.Text_Plain, "GET request received.");
 end Get_Handler;
 ```
 
 ### **B. POST Request**
 
 ```ada
-function Post_Handler (Request : Request'Class) return Response'Class is
-   Body : constant String := Request.Body;
+function Post_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
+   -- ("body" is a reserved word in Ada, so it cannot be a variable name)
+   Payload : constant String :=
+     Ada.Strings.Unbounded.To_String (AWS.Status.Binary_Data (Request));
 begin
-   return OK ("POST request received. Body: " & Body);
+   return AWS.Response.Build (AWS.MIME.Text_Plain, "POST request received. Body: " & Payload);
 end Post_Handler;
 ```
 
 ### **C. PUT Request**
 
 ```ada
-function Put_Handler (Request : Request'Class) return Response'Class is
+function Put_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
 begin
-   return OK ("PUT request received.");
+   return AWS.Response.Build (AWS.MIME.Text_Plain, "PUT request received.");
 end Put_Handler;
 ```
 
 ### **D. DELETE Request**
 
 ```ada
-function Delete_Handler (Request : Request'Class) return Response'Class is
+function Delete_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
 begin
-   return OK ("DELETE request received.");
+   return AWS.Response.Build (AWS.MIME.Text_Plain, "DELETE request received.");
 end Delete_Handler;
 ```
 
 ### **E. Mapping Methods to Routes**
 
 ```ada
-App.Map ("/get", Get_Handler'Access, Methods => (GET));
-App.Map ("/post", Post_Handler'Access, Methods => (POST));
-App.Map ("/put", Put_Handler'Access, Methods => (PUT));
-App.Map ("/delete", Delete_Handler'Access, Methods => (DELETE));
+-- AWS has no per-method route table: dispatch on the method in the callback
+case AWS.Status.Method (Request) is
+   when AWS.Status.GET    => return Get_Handler (Request);
+   when AWS.Status.POST   => return Post_Handler (Request);
+   when AWS.Status.PUT    => return Put_Handler (Request);
+   when AWS.Status.DELETE => return Delete_Handler (Request);
+   when others            => return AWS.Response.Acknowledge (AWS.Messages.S405);
+end case;
 ```
 
 ---
 
 ## **6. Working with JSON**
 
-AWA includes built-in support for **JSON serialization and deserialization** using the [**JSON-Ada**](https://github.com/Componolit/JSON-Ada) library.
+**GNATCOLL.JSON** (part of AdaCore's GNATCOLL) provides **JSON serialization and deserialization**.
 
-### **A. Add JSON-Ada to Your Project**
+### **A. Add GNATCOLL to Your Project**
 
 ```bash
-alr with json-ada
+alr with gnatcoll
 ```
 
 ### **B. JSON Serialization**
@@ -208,33 +234,46 @@ alr with json-ada
 Define a type and serialize it to JSON:
 
 ```ada
-with JSON_Ada;
-with AWA.Responses;
+with AWS.Response;
+with AWS.Status;
 
-procedure Server is
-   use JSON_Ada;
-   use AWA.Responses;
+package User_API is
+   function User_Handler (Request : AWS.Status.Data) return AWS.Response.Data;
+end User_API;
+
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with AWS.MIME;
+with GNATCOLL.JSON;         use GNATCOLL.JSON;
+
+package body User_API is
 
    -- Define a record to represent a user
    type User is record
-      ID      : Integer;
-      Name    : String(1..50);
-      Email   : String(1..100);
+      ID    : Integer;
+      Name  : Unbounded_String;
+      Email : Unbounded_String;
    end record;
 
    -- Serialize a User to JSON
-   function User_Handler (Request : Request'Class) return Response'Class is
-      My_User : User := (ID => 1, Name => "Alice", Email => "alice@example.com");
-      JSON    : JSON_Value := To_JSON (My_User);
+   function To_JSON (U : User) return JSON_Value is
+      Obj : constant JSON_Value := Create_Object;
    begin
-      return OK (JSON.Write);
-   end User_Handler;
+      Obj.Set_Field ("id", U.ID);
+      Obj.Set_Field ("name", U.Name);
+      Obj.Set_Field ("email", U.Email);
+      return Obj;
+   end To_JSON;
 
-   App : AWA.App.Application;
-begin
-   App.Map ("/user", User_Handler'Access);
-   App.Start (Port => 8080);
-end Server;
+   function User_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
+      pragma Unreferenced (Request);
+      My_User : constant User :=
+        (ID    => 1,
+         Name  => To_Unbounded_String ("Alice"),
+         Email => To_Unbounded_String ("alice@example.com"));
+   begin
+      return AWS.Response.Build (AWS.MIME.Application_JSON, String'(Write (To_JSON (My_User))));
+   end User_Handler;
+end User_API;
 ```
 
 ### **C. JSON Deserialization**
@@ -242,13 +281,14 @@ end Server;
 Parse a JSON payload from a POST request:
 
 ```ada
-function Create_User_Handler (Request : Request'Class) return Response'Class is
-   use JSON_Ada;
-   JSON : JSON_Value := Parse (Request.Body);
-   User : User := From_JSON (JSON);
+function Create_User_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
+   use GNATCOLL.JSON;
+   JSON : constant JSON_Value :=
+     Read (Ada.Strings.Unbounded.To_String (AWS.Status.Binary_Data (Request)));
+   Name : constant String := Get (JSON, "name");
 begin
    -- Process the user (e.g., save to a database)
-   return OK ("User created: " & User.Name);
+   return AWS.Response.Build (AWS.MIME.Text_Plain, "User created: " & Name);
 end Create_User_Handler;
 ```
 
@@ -258,35 +298,39 @@ end Create_User_Handler;
 
 ### **A. Dynamic Routing**
 
-AWA supports **dynamic routes** with path parameters:
+AWS has no route templates such as `/users/<id>`; read the parameter from the URI and use `AWS.Services.Dispatchers.URI` to route by prefix or regular expression:
 
 ```ada
-function User_Handler (Request : Request'Class) return Response'Class is
-   User_ID : constant String := Request.Path_Parameters.Get ("id");
+-- AWS passes the whole URI; extract the path parameter yourself
+function User_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
+   URI     : constant String := AWS.Status.URI (Request);  -- e.g. "/users/42"
+   Prefix  : constant String := "/users/";
+   User_ID : constant String := URI (URI'First + Prefix'Length .. URI'Last);
 begin
-   return OK ("User ID: " & User_ID);
+   return AWS.Response.Build (AWS.MIME.Text_Plain, "User ID: " & User_ID);
 end User_Handler;
 
--- Map the dynamic route
-App.Map ("/users/<id>", User_Handler'Access);
+-- Route every URI below /users/ to this handler (AWS.Services.Dispatchers.URI)
+AWS.Services.Dispatchers.URI.Register_Regexp (Dispatcher, "^/users/[^/]+$", User_Handler'Access);
 ```
 
 ### **B. Middleware**
 
-Middleware functions can **intercept and process requests** before they reach your handlers. For example, you can create a **logging middleware**:
+AWS has no middleware chain, but a callback that wraps another callback can **intercept and process requests** before they reach your handlers. For example, a **logging wrapper**:
 
 ```ada
-function Logging_Middleware (Request : Request'Class; Next : Middleware Next) return Response'Class is
+-- AWS has no middleware chain: wrap the real callback in another one
+function Logging_Middleware (Request : AWS.Status.Data) return AWS.Response.Data is
 begin
    -- Log the request
-   Put_Line ("Request: " & Request.Method & " " & Request.Path);
-   
-   -- Call the next middleware or handler
-   return Next (Request);
+   Put_Line ("Request: " & AWS.Status.Method (Request) & " " & AWS.Status.URI (Request));
+
+   -- Call the next handler
+   return Handlers.Router (Request);
 end Logging_Middleware;
 
--- Add the middleware to the app
-App.Use (Logging_Middleware'Access);
+-- Use the wrapper as the server callback
+AWS.Server.Start (Web_Server, "Ada REST API", Logging_Middleware'Access, Port => 8080);
 ```
 
 ---
@@ -297,78 +341,83 @@ Ada has several libraries for **database access**. Below are examples of integra
 
 ### **A. SQLite with Ada**
 
-Use the [**Ada SQLite**](https://github.com/Componolit/Ada-SQLite) library to interact with SQLite databases.
+Use **GNATCOLL.SQL** with its SQLite backend to interact with SQLite databases.
 
 1. **Add SQLite to your project:**
   ```bash
-   alr with sqlite-ada
+  alr with gnatcoll_sqlite
   ```
 2. **Example: SQLite Database Handler**
   ```ada
-   with SQLite;
-   with AWA.Responses;
-  
-   function Get_Users_Handler (Request : Request'Class) return Response'Class is
-      DB     : SQLite.Database;
-      Query  : SQLite.Query;
-      Result : SQLite.Result_Set;
-   begin
-      -- Open the database
-      DB.Open ("/path/to/database.db");
-  
-      -- Execute a query
-      Query := DB.Prepare ("SELECT * FROM users");
-      Result := Query.Execute;
-  
-      -- Process the results
-      while Result.Has_Next loop
-         Result.Next;
-         -- Extract data from the result set
-         Put_Line ("User ID: " & Integer'Image (Result.Column_Int (0)));
-      end loop;
-  
-      -- Close the database
-      DB.Close;
-  
-      return OK ("Users retrieved.");
-   end Get_Users_Handler;
+  with GNATCOLL.SQL.Exec; use GNATCOLL.SQL.Exec;
+  with GNATCOLL.SQL.Sqlite;
+  with Ada.Text_IO;       use Ada.Text_IO;
+  with AWS.MIME;
+  with AWS.Response;
+  with AWS.Status;
+
+  function Get_Users_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
+     pragma Unreferenced (Request);
+     -- Open the database
+     DB : Database_Connection :=
+       GNATCOLL.SQL.Sqlite.Setup ("/path/to/database.db").Build_Connection;
+     R  : Forward_Cursor;
+  begin
+     -- Execute a query
+     R.Fetch (DB, "SELECT id FROM users");
+
+     -- Process the results
+     while R.Has_Row loop
+        Put_Line ("User ID: " & Integer'Image (R.Integer_Value (0)));
+        R.Next;
+     end loop;
+
+     -- Close the database
+     Free (DB);
+
+     return AWS.Response.Build (AWS.MIME.Text_Plain, "Users retrieved.");
+  end Get_Users_Handler;
   ```
 
 ### **B. PostgreSQL with Ada**
 
-Use the [**PostgreSQL Ada**](https://github.com/Componolit/PostgreSQL-Ada) library to interact with PostgreSQL databases.
+Use **GNATCOLL.SQL** with its PostgreSQL backend to interact with PostgreSQL databases.
 
 1. **Add PostgreSQL to your project:**
   ```bash
-   alr with postgres-ada
+  alr with gnatcoll_postgres
   ```
 2. **Example: PostgreSQL Database Handler**
   ```ada
-   with PostgreSQL;
-   with AWA.Responses;
-  
-   function Get_Users_Handler (Request : Request'Class) return Response'Class is
-      DB     : PostgreSQL.Database;
-      Result : PostgreSQL.Result;
-   begin
-      -- Connect to the database
-      DB.Connect (Host => "localhost", User => "myuser", Password => "mypassword", Database => "mydb");
-  
-      -- Execute a query
-      Result := DB.Query ("SELECT * FROM users");
-  
-      -- Process the results
-      while Result.Has_Next loop
-         Result.Next;
-         -- Extract data from the result set
-         Put_Line ("User ID: " & Integer'Image (Result.Value_Int (0)));
-      end loop;
-  
-      -- Close the connection
-      DB.Disconnect;
-  
-      return OK ("Users retrieved.");
-   end Get_Users_Handler;
+  with GNATCOLL.SQL.Exec; use GNATCOLL.SQL.Exec;
+  with GNATCOLL.SQL.Postgres;
+  with Ada.Text_IO;       use Ada.Text_IO;
+  with AWS.MIME;
+  with AWS.Response;
+  with AWS.Status;
+
+  function Get_Users_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
+     pragma Unreferenced (Request);
+     -- Connect to the database
+     DB : Database_Connection :=
+       GNATCOLL.SQL.Postgres.Setup (Database => "mydb", User => "myuser",
+                                    Host => "localhost", Password => "mypassword").Build_Connection;
+     R  : Forward_Cursor;
+  begin
+     -- Execute a query
+     R.Fetch (DB, "SELECT id FROM users");
+
+     -- Process the results
+     while R.Has_Row loop
+        Put_Line ("User ID: " & Integer'Image (R.Integer_Value (0)));
+        R.Next;
+     end loop;
+
+     -- Close the connection
+     Free (DB);
+
+     return AWS.Response.Build (AWS.MIME.Text_Plain, "Users retrieved.");
+  end Get_Users_Handler;
   ```
 
 ---
@@ -380,56 +429,68 @@ Use the [**PostgreSQL Ada**](https://github.com/Componolit/PostgreSQL-Ada) libra
 Use **HTTP Basic Authentication** to secure your API endpoints:
 
 ```ada
-function Auth_Middleware (Request : Request'Class; Next : Middleware Next) return Response'Class is
-   use AWA.Headers;
-   Auth_Header : constant String := Request.Get_Header ("Authorization");
+-- Wrap the real callback: only authenticated requests get through
+function Auth_Middleware (Request : AWS.Status.Data) return AWS.Response.Data is
 begin
-   if Auth_Header = "Basic " & Base64_Encode ("username:password") then
-      return Next (Request);
+   -- AWS decodes the "Authorization: Basic ..." header for you
+   if AWS.Status.Authorization_Name (Request) = "username"
+     and then AWS.Status.Authorization_Password (Request) = "password"
+   then
+      return Handlers.Router (Request);
    else
-      return Unauthorized ("Authentication required.");
+      return AWS.Response.Authenticate ("My API", AWS.Response.Basic);  -- 401
    end if;
 end Auth_Middleware;
 
--- Add the middleware to the app
-App.Use (Auth_Middleware'Access);
+-- Use the wrapper as the server callback
+AWS.Server.Start (Web_Server, "Ada REST API", Auth_Middleware'Access, Port => 8080);
 ```
 
 ### **B. JWT Authentication**
 
-For **JWT (JSON Web Token) authentication**, use the [**Ada JWT**](https://github.com/Componolit/Ada-JWT) library.
+For **JWT (JSON Web Token) authentication**, use the [**jwt**](https://github.com/reznikmm/jwt) crate (HS256/RS256, based on Matreshka).
 
 1. **Add JWT to your project:**
   ```bash
-   alr with jwt-ada
+  alr with jwt
   ```
 2. **Example: JWT Authentication Middleware**
   ```ada
-   with JWT;
-   with AWA.Responses;
-  
-   function JWT_Middleware (Request : Request'Class; Next : Middleware Next) return Response'Class is
-      use JWT;
-      Token_Header : constant String := Request.Get_Header ("Authorization");
-      Token        : constant String := Trim (Token_Header, "Bearer ");
-      Payload      : JWT_Payload;
-   begin
-      if Token = "" then
-         return Unauthorized ("Token required.");
-      end if;
-  
-      -- Verify the token
-      begin
-         Payload := Decode (Token, "your-secret-key");
-         return Next (Request);
-      exception
-         when others =>
-            return Unauthorized ("Invalid token.");
-      end;
-   end JWT_Middleware;
-  
-   -- Add the middleware to the app
-   App.Use (JWT_Middleware'Access);
+  with Ada.Streams;
+  with League.Strings;
+  with JWS;  -- from the "jwt" crate
+  with AWS.Messages;
+  with AWS.Response;
+  with AWS.Status;
+  with Handlers;
+
+  function JWT_Middleware (Request : AWS.Status.Data) return AWS.Response.Data is
+     Header : constant String := AWS.Status.Header (Request).Get ("Authorization");
+     Prefix : constant String := "Bearer ";
+     Secret : constant Ada.Streams.Stream_Element_Array := (6, 5, 4, 3, 2, 1);
+     --  (use a long random secret in real code)
+     Signature : JWS.JSON_Web_Signature;
+     Valid     : Boolean;
+  begin
+     if Header'Length <= Prefix'Length
+       or else Header (Header'First .. Header'First + Prefix'Length - 1) /= Prefix
+     then
+        return AWS.Response.Acknowledge (AWS.Messages.S401, "Token required.");
+     end if;
+
+     -- Verify the token (HS256)
+     Signature.Validate_Compact_Serialization
+       (Value  => League.Strings.From_UTF_8_String
+                    (Header (Header'First + Prefix'Length .. Header'Last)),
+        Secret => Secret,
+        Valid  => Valid);
+
+     if Valid then
+        return Handlers.Router (Request);
+     else
+        return AWS.Response.Acknowledge (AWS.Messages.S401, "Invalid token.");
+     end if;
+  end JWT_Middleware;
   ```
 
 ---
@@ -454,37 +515,35 @@ curl -X PUT http://localhost:8080/users/1 -H "Content-Type: application/json" -d
 curl -X DELETE http://localhost:8080/users/1
 ```
 
-### **B. Automated Testing with HAC**
+### **B. Automated Testing with AWS.Client**
 
-Use the [**HAC (HTTP Ada Client)**](https://github.com/Componolit/HAC) library to write **automated tests** for your API.
+Use **AWS.Client** to write **automated tests** for your API.
 
-1. **Add HAC to your project:**
+1. **No extra dependency is needed:**
   ```bash
-   alr with hac
+  # AWS.Client is part of AWS itself: nothing extra to add
   ```
 2. **Example: Automated Test for GET Endpoint**
   ```ada
-   with HAC;
-   with HAC.Client;
-  
-   procedure Test_API is
-      use HAC;
-      use HAC.Client;
-  
-      Client : HTTP_Client;
-      Request : HTTP_Request := Create (URL => "http://localhost:8080/users");
-      Response : HTTP_Response;
-   begin
-      -- Send a GET request
-      Response := Client.Get (Request);
-  
-      -- Check the response
-      if Response.Status_Code = 200 then
-         Put_Line ("Test passed: " & Response.Body);
-      else
-         Put_Line ("Test failed: " & Integer'Image (Response.Status_Code));
-      end if;
-   end Test_API;
+  with Ada.Text_IO; use Ada.Text_IO;
+  with AWS.Client;
+  with AWS.Messages;
+  with AWS.Response;
+
+  procedure Test_API is
+     use type AWS.Messages.Status_Code;
+     Response : AWS.Response.Data;
+  begin
+     -- Send a GET request
+     Response := AWS.Client.Get (URL => "http://localhost:8080/users");
+
+     -- Check the response
+     if AWS.Response.Status_Code (Response) = AWS.Messages.S200 then
+        Put_Line ("Test passed: " & AWS.Response.Message_Body (Response));
+     else
+        Put_Line ("Test failed: " & AWS.Messages.Image (AWS.Response.Status_Code (Response)));
+     end if;
+  end Test_API;
   ```
 
 ---
@@ -495,21 +554,23 @@ Use the [**HAC (HTTP Ada Client)**](https://github.com/Componolit/HAC) library t
 
 1. **Create a `Dockerfile`:**
   ```dockerfile
-   # Use the Alire Docker image
-   FROM alire/alire:latest
-  
-   # Copy the project files
-   COPY . /app
-   WORKDIR /app
-  
-   # Build the project
-   RUN alr build
-  
-   # Expose the port
-   EXPOSE 8080
-  
-   # Run the server
-   CMD ["alr", "run"]
+  # Debian ships GNAT, gprbuild and Alire (there is no official "alire/alire" image)
+  FROM debian:trixie
+  RUN apt-get update && apt-get install -y --no-install-recommends \
+        alire gnat gprbuild git ca-certificates && rm -rf /var/lib/apt/lists/*
+
+  # Copy the project files
+  COPY . /app
+  WORKDIR /app
+
+  # Build the project
+  RUN alr --non-interactive build
+
+  # Expose the port
+  EXPOSE 8080
+
+  # Run the server
+  CMD ["alr", "--non-interactive", "run"]
   ```
 2. **Build and run the Docker image:**
   ```bash
@@ -577,7 +638,7 @@ Use the [**HAC (HTTP Ada Client)**](https://github.com/Componolit/HAC) library t
 
 ## **12. Complete Example: REST API for a Todo Application**
 
-Below is a **complete example** of a **Todo REST API** built with AWA, SQLite, and JSON-Ada.
+Below is a **complete example** of a **Todo REST API** built with AWS, GNATCOLL.SQL (SQLite) and GNATCOLL.JSON.
 
 ### **A. Project Structure**
 
@@ -600,27 +661,28 @@ version = "0.1.0-dev"
 authors = ["Your Name"]
 
 [[depends-on]]
-awa = "~2.0"
-json-ada = "~2.0"
-sqlite-ada = "~1.0"
+aws = "*"
+gnatcoll = "*"
+gnatcoll_sqlite = "*"
 ```
 
 ### **C. `src/todo.ads` (Todo Type Definition)**
 
 ```ada
-with JSON_Ada;
+with Ada.Containers.Vectors;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with GNATCOLL.JSON;         use GNATCOLL.JSON;
 
 package Todo is
-   use JSON_Ada;
-
    type Todo_Item is record
-      ID          : Integer;
-      Title       : String(1..100);
-      Description : String(1..500);
-      Completed   : Boolean;
+      ID          : Integer := 0;
+      Title       : Unbounded_String;
+      Description : Unbounded_String;
+      Completed   : Boolean := False;
    end record;
 
-   type Todo_Item_Access is access Todo_Item;
+   package Todo_Vectors is new Ada.Containers.Vectors (Positive, Todo_Item);
+   subtype Todo_List is Todo_Vectors.Vector;
 
    -- JSON serialization/deserialization
    function To_JSON (Item : Todo_Item) return JSON_Value;
@@ -629,7 +691,8 @@ package Todo is
    -- Database operations
    procedure Initialize_Database;
    procedure Add_Todo (Item : Todo_Item);
-   function Get_Todos return Todo_Item_Access;
+   function Get_Todos return Todo_List;
+   function Get_Todo (ID : Integer; Found : out Boolean) return Todo_Item;
    procedure Update_Todo (ID : Integer; Item : Todo_Item);
    procedure Delete_Todo (ID : Integer);
 end Todo;
@@ -638,102 +701,110 @@ end Todo;
 ### **D. `src/todo.adb` (Todo Implementation)**
 
 ```ada
-with SQLite;
-with JSON_Ada;
+with GNATCOLL.SQL.Exec; use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sqlite;
 
 package body Todo is
-   use JSON_Ada;
 
-   DB : SQLite.Database;
+   DB : Database_Connection;
+
+   function Row_To_Item (R : Forward_Cursor) return Todo_Item is
+     (ID          => R.Integer_Value (0),
+      Title       => To_Unbounded_String (R.Value (1)),
+      Description => To_Unbounded_String (R.Value (2)),
+      Completed   => R.Boolean_Value (3));
 
    -- Initialize the database
    procedure Initialize_Database is
    begin
-      DB.Open ("database.db");
-      DB.Execute ("CREATE TABLE IF NOT EXISTS todos (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    title TEXT NOT NULL,
-                    description TEXT,
-                    completed BOOLEAN DEFAULT FALSE)");
+      DB := GNATCOLL.SQL.Sqlite.Setup ("database.db").Build_Connection;
+      Execute (DB, "CREATE TABLE IF NOT EXISTS todos ("
+                 & " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                 & " title TEXT NOT NULL,"
+                 & " description TEXT,"
+                 & " completed BOOLEAN DEFAULT FALSE)");
+      Commit (DB);
    end Initialize_Database;
 
    -- Add a todo item
    procedure Add_Todo (Item : Todo_Item) is
-      Query : SQLite.Query;
    begin
-      Query := DB.Prepare ("INSERT INTO todos (title, description, completed) VALUES (?, ?, ?)");
-      Query.Bind (1, Item.Title);
-      Query.Bind (2, Item.Description);
-      Query.Bind (3, Item.Completed);
-      Query.Execute;
+      Execute (DB, "INSERT INTO todos (title, description, completed) VALUES (?, ?, ?)",
+               Params => (1 => +Item.Title,
+                          2 => +Item.Description,
+                          3 => +Item.Completed));
+      Commit (DB);
    end Add_Todo;
 
    -- Get all todos
-   function Get_Todos return Todo_Item_Access is
-      Query   : SQLite.Query;
-      Result  : SQLite.Result_Set;
-      Todos   : Todo_Item_Access;
-      Current : Todo_Item_Access;
+   function Get_Todos return Todo_List is
+      R     : Forward_Cursor;
+      Todos : Todo_List;
    begin
-      Query := DB.Prepare ("SELECT * FROM todos");
-      Result := Query.Execute;
-
-      while Result.Has_Next loop
-         Result.Next;
-         Current := new Todo_Item'(
-            ID => Result.Column_Int (0),
-            Title => Result.Column_Text (1),
-            Description => Result.Column_Text (2),
-            Completed => Result.Column_Bool (3)
-         );
-         Todos := Current;
-         Current := Todos;
+      R.Fetch (DB, "SELECT id, title, description, completed FROM todos");
+      while R.Has_Row loop
+         Todos.Append (Row_To_Item (R));
+         R.Next;
       end loop;
-
       return Todos;
    end Get_Todos;
 
+   -- Get one todo
+   function Get_Todo (ID : Integer; Found : out Boolean) return Todo_Item is
+      R : Forward_Cursor;
+   begin
+      R.Fetch (DB, "SELECT id, title, description, completed FROM todos WHERE id = ?",
+               Params => (1 => +ID));
+      Found := R.Has_Row;
+      return (if Found then Row_To_Item (R) else (others => <>));
+   end Get_Todo;
+
    -- Update a todo
    procedure Update_Todo (ID : Integer; Item : Todo_Item) is
-      Query : SQLite.Query;
    begin
-      Query := DB.Prepare ("UPDATE todos SET title = ?, description = ?, completed = ? WHERE id = ?");
-      Query.Bind (1, Item.Title);
-      Query.Bind (2, Item.Description);
-      Query.Bind (3, Item.Completed);
-      Query.Bind (4, ID);
-      Query.Execute;
+      Execute (DB, "UPDATE todos SET title = ?, description = ?, completed = ? WHERE id = ?",
+               Params => (1 => +Item.Title,
+                          2 => +Item.Description,
+                          3 => +Item.Completed,
+                          4 => +ID));
+      Commit (DB);
    end Update_Todo;
 
    -- Delete a todo
    procedure Delete_Todo (ID : Integer) is
-      Query : SQLite.Query;
    begin
-      Query := DB.Prepare ("DELETE FROM todos WHERE id = ?");
-      Query.Bind (1, ID);
-      Query.Execute;
+      Execute (DB, "DELETE FROM todos WHERE id = ?", Params => (1 => +ID));
+      Commit (DB);
    end Delete_Todo;
 
    -- JSON serialization
    function To_JSON (Item : Todo_Item) return JSON_Value is
-      JSON : JSON_Value := Create_Object;
+      JSON : constant JSON_Value := Create_Object;
    begin
-      Set_Field (JSON, "id", Item.ID);
-      Set_Field (JSON, "title", Item.Title);
-      Set_Field (JSON, "description", Item.Description);
-      Set_Field (JSON, "completed", Item.Completed);
+      JSON.Set_Field ("id", Item.ID);
+      JSON.Set_Field ("title", Item.Title);
+      JSON.Set_Field ("description", Item.Description);
+      JSON.Set_Field ("completed", Item.Completed);
       return JSON;
    end To_JSON;
 
-   -- JSON deserialization
+   -- JSON deserialization (missing fields get default values)
    function From_JSON (JSON : JSON_Value) return Todo_Item is
+      Item : Todo_Item;
    begin
-      return Todo_Item'(
-         ID => Get_Field_Integer (JSON, "id"),
-         Title => Get_Field_Text (JSON, "title"),
-         Description => Get_Field_Text (JSON, "description"),
-         Completed => Get_Field_Boolean (JSON, "completed")
-      );
+      if JSON.Has_Field ("id") then
+         Item.ID := JSON.Get ("id");
+      end if;
+      if JSON.Has_Field ("title") then
+         Item.Title := JSON.Get ("title");
+      end if;
+      if JSON.Has_Field ("description") then
+         Item.Description := JSON.Get ("description");
+      end if;
+      if JSON.Has_Field ("completed") then
+         Item.Completed := JSON.Get ("completed");
+      end if;
+      return Item;
    end From_JSON;
 end Todo;
 ```
@@ -741,105 +812,127 @@ end Todo;
 ### **E. `src/server.adb` (REST API Server)**
 
 ```ada
-with AWA.App;
-with AWA.Responses;
-with AWA.Headers;
-with Todo;
-with JSON_Ada;
+with AWS.Response;
+with AWS.Status;
 
-procedure Server is
-   use AWA;
-   use AWA.Responses;
-   use AWA.Headers;
-   use Todo;
-   use JSON_Ada;
+package Todo_API is
+   function Router (Request : AWS.Status.Data) return AWS.Response.Data;
+end Todo_API;
 
-   -- Initialize the database
-   procedure Initialize is
-   begin
-      Todo.Initialize_Database;
-   end Initialize;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with AWS.MIME;
+with AWS.Messages;
+with GNATCOLL.JSON;         use GNATCOLL.JSON;
+with Todo;                  use Todo;
+
+package body Todo_API is
+   use type AWS.Status.Request_Method;
+
+   function JSON_Response
+     (Value : JSON_Value; Status : AWS.Messages.Status_Code := AWS.Messages.S200)
+      return AWS.Response.Data
+   is (AWS.Response.Build (AWS.MIME.Application_JSON, String'(Write (Value)), Status));
+
+   function Request_JSON (Request : AWS.Status.Data) return JSON_Value is
+     (Read (To_String (AWS.Status.Binary_Data (Request))));
 
    -- Handler for GET /todos
-   function Get_Todos_Handler (Request : Request'Class) return Response'Class is
-      Todos : Todo_Item_Access := Get_Todos;
-      JSON  : JSON_Value := Create_Array;
-      Current : Todo_Item_Access := Todos;
+   function Get_Todos_Handler return AWS.Response.Data is
+      Arr : JSON_Array;
    begin
-      while Current /= null loop
-         Append (JSON, To_JSON (Current.all));
-         Current := Current.next;
+      for Item of Get_Todos loop
+         Append (Arr, To_JSON (Item));
       end loop;
-      return OK (JSON.Write);
+      return JSON_Response (Create (Arr));
    end Get_Todos_Handler;
 
    -- Handler for POST /todos
-   function Create_Todo_Handler (Request : Request'Class) return Response'Class is
-      JSON : JSON_Value := Parse (Request.Body);
-      Item : Todo_Item := From_JSON (JSON);
+   function Create_Todo_Handler (Request : AWS.Status.Data) return AWS.Response.Data is
+      Item : constant Todo_Item := From_JSON (Request_JSON (Request));
    begin
       Add_Todo (Item);
-      return Created (To_JSON (Item).Write);
+      return JSON_Response (To_JSON (Item), AWS.Messages.S201);
    end Create_Todo_Handler;
 
    -- Handler for GET /todos/<id>
-   function Get_Todo_Handler (Request : Request'Class) return Response'Class is
-      ID    : constant Integer := Integer'Value (Request.Path_Parameters.Get ("id"));
-      Query : SQLite.Query;
-      Result : SQLite.Result_Set;
-      Item   : Todo_Item;
+   function Get_Todo_Handler (ID : Integer) return AWS.Response.Data is
+      Found : Boolean;
+      Item  : constant Todo_Item := Get_Todo (ID, Found);
    begin
-      Query := DB.Prepare ("SELECT * FROM todos WHERE id = ?");
-      Query.Bind (1, ID);
-      Result := Query.Execute;
-
-      if Result.Has_Next then
-         Result.Next;
-         Item := Todo_Item'(
-            ID => Result.Column_Int (0),
-            Title => Result.Column_Text (1),
-            Description => Result.Column_Text (2),
-            Completed => Result.Column_Bool (3)
-         );
-         return OK (To_JSON (Item).Write);
+      if Found then
+         return JSON_Response (To_JSON (Item));
       else
-         return Not_Found ("Todo not found.");
+         return AWS.Response.Acknowledge (AWS.Messages.S404, "Todo not found.");
       end if;
    end Get_Todo_Handler;
 
    -- Handler for PUT /todos/<id>
-   function Update_Todo_Handler (Request : Request'Class) return Response'Class is
-      ID    : constant Integer := Integer'Value (Request.Path_Parameters.Get ("id"));
-      JSON  : JSON_Value := Parse (Request.Body);
-      Item  : Todo_Item := From_JSON (JSON);
+   function Update_Todo_Handler
+     (Request : AWS.Status.Data; ID : Integer) return AWS.Response.Data
+   is
+      Item : constant Todo_Item := From_JSON (Request_JSON (Request));
    begin
       Update_Todo (ID, Item);
-      return OK (To_JSON (Item).Write);
+      return JSON_Response (To_JSON (Item));
    end Update_Todo_Handler;
 
    -- Handler for DELETE /todos/<id>
-   function Delete_Todo_Handler (Request : Request'Class) return Response'Class is
-      ID : constant Integer := Integer'Value (Request.Path_Parameters.Get ("id"));
+   function Delete_Todo_Handler (ID : Integer) return AWS.Response.Data is
    begin
       Delete_Todo (ID);
-      return OK ("Todo deleted.");
+      return AWS.Response.Build (AWS.MIME.Text_Plain, "Todo deleted.");
    end Delete_Todo_Handler;
 
-   -- Create the AWA application
-   App : AWA.App.Application;
+   -- Map routes
+   function Router (Request : AWS.Status.Data) return AWS.Response.Data is
+      URI    : constant String := AWS.Status.URI (Request);
+      Method : constant AWS.Status.Request_Method := AWS.Status.Method (Request);
+      Prefix : constant String := "/todos/";
+   begin
+      if URI = "/todos" then
+         case Method is
+            when AWS.Status.GET  => return Get_Todos_Handler;
+            when AWS.Status.POST => return Create_Todo_Handler (Request);
+            when others          => return AWS.Response.Acknowledge (AWS.Messages.S405);
+         end case;
+
+      elsif URI'Length > Prefix'Length
+        and then URI (URI'First .. URI'First + Prefix'Length - 1) = Prefix
+      then
+         declare
+            ID : constant Integer :=
+              Integer'Value (URI (URI'First + Prefix'Length .. URI'Last));
+         begin
+            case Method is
+               when AWS.Status.GET    => return Get_Todo_Handler (ID);
+               when AWS.Status.PUT    => return Update_Todo_Handler (Request, ID);
+               when AWS.Status.DELETE => return Delete_Todo_Handler (ID);
+               when others            => return AWS.Response.Acknowledge (AWS.Messages.S405);
+            end case;
+         end;
+      end if;
+
+      return AWS.Response.Acknowledge (AWS.Messages.S404, "Not found.");
+   exception
+      when Constraint_Error | Invalid_JSON_Stream =>
+         return AWS.Response.Acknowledge (AWS.Messages.S400, "Bad request.");
+   end Router;
+end Todo_API;
+
+with AWS.Server;
+with Todo;
+with Todo_API;
+
+procedure Server is
+   Web_Server : AWS.Server.HTTP;
 begin
    -- Initialize the database
-   Initialize;
-
-   -- Map routes
-   App.Map ("/todos", Get_Todos_Handler'Access, Methods => (GET));
-   App.Map ("/todos", Create_Todo_Handler'Access, Methods => (POST));
-   App.Map ("/todos/<id>", Get_Todo_Handler'Access, Methods => (GET));
-   App.Map ("/todos/<id>", Update_Todo_Handler'Access, Methods => (PUT));
-   App.Map ("/todos/<id>", Delete_Todo_Handler'Access, Methods => (DELETE));
+   Todo.Initialize_Database;
 
    -- Start the server on port 8080
-   App.Start (Port => 8080);
+   AWS.Server.Start (Web_Server, "Todo API", Todo_API.Router'Access, Port => 8080);
+   -- Serve until the process is stopped (Ctrl+C)
+   AWS.Server.Wait (AWS.Server.Forever);
 end Server;
 ```
 
@@ -851,10 +944,10 @@ end Server;
 | **Issue**                   | **Solution**                                                                       |
 | --------------------------- | ---------------------------------------------------------------------------------- |
 | `Alire cannot find package` | Run `alr update` and ensure the package name is correct.                           |
-| `AWA server fails to start` | Check for port conflicts or missing dependencies.                                  |
+| `AWS server fails to start` | Check for port conflicts or missing dependencies.                                  |
 | `JSON parsing fails`        | Ensure the JSON payload is valid and matches the expected structure.               |
 | `SQLite database not found` | Verify the database file path and permissions.                                     |
-| `CORS issues`               | Add CORS headers to your responses using `AWA.Headers`.                            |
+| `CORS issues`               | Add CORS headers to your responses with `AWS.Response.Set.Add_Header`.                            |
 | `Docker build fails`        | Ensure the `Dockerfile` is correctly configured and all dependencies are included. |
 
 
@@ -862,16 +955,15 @@ end Server;
 
 ## **14. Useful Resources**
 
-- [**AWA Documentation**](https://github.com/Componolit/AWA): Official AWA documentation and examples.
-- [**JSON-Ada**](https://github.com/Componolit/JSON-Ada): JSON library for Ada.
-- [**Ada SQLite**](https://github.com/Componolit/Ada-SQLite): SQLite library for Ada.
-- [**HAC (HTTP Ada Client)**](https://github.com/Componolit/HAC): HTTP client library for testing.
-- [**Ada REST**](https://github.com/BlakeMcBride/Ada_REST): Lightweight REST server library.
+- [**AWS (Ada Web Server)**](https://github.com/AdaCore/aws): web server and HTTP client library.
+- [**GNATCOLL**](https://github.com/AdaCore/gnatcoll-core): includes GNATCOLL.JSON.
+- [**gnatcoll-db**](https://github.com/AdaCore/gnatcoll-db): GNATCOLL.SQL for SQLite and PostgreSQL.
+- [**jwt**](https://github.com/reznikmm/jwt): JSON Web Tokens for Ada.
 - [**Alire**](https://alire.ada.dev/): Ada package manager.
-- [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide): Contribute or report issues.
+- [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide): Contribute or report issues.
 
 ---
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

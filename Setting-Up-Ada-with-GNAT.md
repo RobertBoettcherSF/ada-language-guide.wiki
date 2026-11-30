@@ -161,4 +161,4 @@ If GNAT is not available via your package manager, you can [build it from source
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

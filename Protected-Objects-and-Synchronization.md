@@ -230,12 +230,14 @@ Protected entries allow **conditional synchronization** (like task entries). The
 ### **Declaring Protected Entries**
 
 ```ada
+type Data_Array is array (1..10) of Integer;  -- components need a named type
+
 protected Buffer is
    entry Insert(Item : Integer);
    entry Remove(Item : out Integer);
    function Is_Empty return Boolean;
 private
-   Data : array (1..10) of Integer;
+   Data : Data_Array;
    In_Index, Out_Index : Integer := 1;
    Count : Integer := 0;
 end Buffer;
@@ -270,12 +272,14 @@ end Buffer;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Protected_Entries_Example is
+   type Data_Array is array (1..5) of Integer;
+
    protected Buffer is
       entry Insert(Item : Integer);
       entry Remove(Item : out Integer);
       function Is_Empty return Boolean;
    private
-      Data : array (1..5) of Integer;
+      Data : Data_Array;
       In_Index, Out_Index : Integer := 1;
       Count : Integer := 0;
    end Buffer;
@@ -336,19 +340,14 @@ protected Barrier is
    entry Wait;
    procedure Release;
 private
-   Count : Integer := 0;
    Released : Boolean := False;
 end Barrier;
 
 protected body Barrier is
-   entry Wait when Released or Count < N is
+   entry Wait when Released or Wait'Count = N is
    begin
-      if not Released then
-         Count := Count + 1;
-         if Count = N then
-            Released := True;
-         end if;
-      end if;
+      -- Opens once N tasks are queued on Wait (or after Release)
+      Released := True;
    end Wait;
 
    procedure Release is
@@ -372,19 +371,14 @@ procedure Barrier_Example is
       entry Wait;
       procedure Release;
    private
-      Count : Integer := 0;
       Released : Boolean := False;
    end Sync;
 
    protected body Sync is
-      entry Wait when Released or Count < N is
+      entry Wait when Released or Wait'Count = N is
       begin
-         if not Released then
-            Count := Count + 1;
-            if Count = N then
-               Released := True;
-            end if;
-         end if;
+         -- Opens once N tasks are queued on Wait (or after Release)
+         Released := True;
       end Wait;
 
       procedure Release is
@@ -402,7 +396,10 @@ procedure Barrier_Example is
       Put_Line("Worker " & Integer'Image(Id) & " passed barrier.");
    end Worker;
 
-   Workers : array (1..N) of Worker;
+   -- Discriminated tasks without defaults can't be array components
+   W1 : Worker(1);
+   W2 : Worker(2);
+   W3 : Worker(3);
 
 begin
    delay 1.0;  -- Let workers reach the barrier
@@ -464,14 +461,14 @@ procedure Requeue_Example is
    end Resource;
 
    protected body Resource is
-      entry Request(Priority : Integer) when Priority = 1 is
+      -- Barriers cannot refer to entry parameters: test inside the body
+      entry Request(Priority : Integer) when True is
       begin
-         requeue Process_High;
-      end Request;
-
-      entry Request(Priority : Integer) when Priority = 0 is
-      begin
-         requeue Process_Low;
+         if Priority = 1 then
+            requeue Process_High;
+         else
+            requeue Process_Low;
+         end if;
       end Request;
 
       entry Process_High when High_Priority_Queue < 5 is
@@ -509,25 +506,25 @@ Ada provides **attributes** to inspect protected object properties:
 
 | Attribute        | Description                                 | Example      |
 | ---------------- | ------------------------------------------- | ------------ |
-| **`P'Identity`** | Unique identifier for the protected object. | `P'Identity` |
+| **`E'Count`**    | Number of tasks queued on entry `E` (usable in barriers). | `Wait'Count` |
 
 
 ---
 
 ## **9. Generic Protected Objects**
 
-Protected objects can be **generic** to work with **any data type**:
+Protected objects can be placed in a **generic package** to work with **different types** (here, any integer type):
 
 ```ada
 generic
-   type T is private;
+   type T is range <>;  -- any integer type (needs + and -)
 package Generic_Counter is
    protected Counter is
       procedure Increment;
       procedure Decrement;
       function Value return T;
    private
-      Count : T := T'First;
+      Count : T := 0;
    end Counter;
 end Generic_Counter;
 
@@ -544,14 +541,33 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Generic_Protected_Example is
    generic
-      type T is private;
+      type T is range <>;  -- any integer type (needs + and -)
    package Generic_Counter is
       protected Counter is
          procedure Increment;
          procedure Decrement;
          function Value return T;
       private
-         Count : T := T'First;
+         Count : T := 0;
+      end Counter;
+   end Generic_Counter;
+
+   package body Generic_Counter is
+      protected body Counter is
+         procedure Increment is
+         begin
+            Count := Count + 1;
+         end Increment;
+
+         procedure Decrement is
+         begin
+            Count := Count - 1;
+         end Decrement;
+
+         function Value return T is
+         begin
+            return Count;
+         end Value;
       end Counter;
    end Generic_Counter;
 
@@ -694,7 +710,7 @@ end Thread_Safe_Counter_Example;
 **Output:**
 
 ```
-Final count:  5000
+Final count:  7500
 ```
 
 ---
@@ -707,13 +723,15 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Producer_Consumer_Protected_Buffer is
    Buffer_Size : constant Integer := 10;
 
+   type Data_Array is array (1..Buffer_Size) of Integer;
+
    protected Buffer is
       entry Insert(Item : Integer);
       entry Remove(Item : out Integer);
       function Is_Empty return Boolean;
       function Is_Full return Boolean;
    private
-      Data : array (1..Buffer_Size) of Integer;
+      Data : Data_Array;
       In_Index, Out_Index : Integer := 1;
       Count : Integer := 0;
    end Buffer;
@@ -785,7 +803,7 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Semaphore_Example is
    protected type Semaphore(Initial : Integer) is
       entry Acquire;
-      entry Release;
+      procedure Release;
    private
       Count : Integer := Initial;
    end Semaphore;
@@ -796,7 +814,7 @@ procedure Semaphore_Example is
          Count := Count - 1;
       end Acquire;
 
-      entry Release is
+      procedure Release is
       begin
          Count := Count + 1;
       end Release;
@@ -815,7 +833,9 @@ procedure Semaphore_Example is
       S.Release;
    end Worker;
 
-   Workers : array (1..3) of Worker;
+   W1 : Worker(1);
+   W2 : Worker(2);
+   W3 : Worker(3);
 
 begin
    null;  -- Workers run automatically
@@ -843,9 +863,9 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Readers_Writers_Example is
    protected Database is
       entry Start_Read;
-      entry End_Read;
+      procedure End_Read;
       entry Start_Write;
-      entry End_Write;
+      procedure End_Write;
    private
       Readers : Integer := 0;
       Writing : Boolean := False;
@@ -857,7 +877,7 @@ procedure Readers_Writers_Example is
          Readers := Readers + 1;
       end Start_Read;
 
-      entry End_Read is
+      procedure End_Read is
       begin
          Readers := Readers - 1;
       end End_Read;
@@ -867,7 +887,7 @@ procedure Readers_Writers_Example is
          Writing := True;
       end Start_Write;
 
-      entry End_Write is
+      procedure End_Write is
       begin
          Writing := False;
       end End_Write;
@@ -893,8 +913,11 @@ procedure Readers_Writers_Example is
       Database.End_Write;
    end Writer;
 
-   Readers : array (1..5) of Reader;
-   Writers : array (1..2) of Writer;
+   R1 : Reader(1);
+   R2 : Reader(2);
+   R3 : Reader(3);
+   W1 : Writer(1);
+   W2 : Writer(2);
 
 begin
    null;  -- Tasks run automatically
@@ -1016,7 +1039,7 @@ A: Use a protected object with a boolean flag:
 ```ada
 protected type Mutex is
    entry Lock;
-   entry Unlock;
+   procedure Unlock;  -- never blocks
 private
    Locked : Boolean := False;
 end Mutex;
@@ -1027,7 +1050,7 @@ protected body Mutex is
       Locked := True;
    end Lock;
 
-   entry Unlock is
+   procedure Unlock is
    begin
       Locked := False;
    end Unlock;
@@ -1041,7 +1064,7 @@ A: Use a protected object with a counter:
 ```ada
 protected type Semaphore(Initial : Integer) is
    entry Acquire;
-   entry Release;
+   procedure Release;  -- never blocks
 private
    Count : Integer := Initial;
 end Semaphore;
@@ -1052,7 +1075,7 @@ protected body Semaphore is
       Count := Count - 1;
    end Acquire;
 
-   entry Release is
+   procedure Release is
    begin
       Count := Count + 1;
    end Release;
@@ -1088,16 +1111,19 @@ end My_Protected_Object;
 
 ### **Q: Can protected objects be generic?**
 
-A: Yes! Declare a generic protected object:
+A: Not directly (a protected type cannot itself be generic), but you can declare one inside a generic package:
 
 ```ada
 generic
    type T is private;
-protected type Generic_Protected is
-   -- Operations
-private
-   Data : T;
-end Generic_Protected;
+package Generic_Protected_Pkg is
+   protected type Generic_Protected is
+      -- Operations
+      procedure Set (Item : T);
+   private
+      Data : T;
+   end Generic_Protected;
+end Generic_Protected_Pkg;
 ```
 
 ---

@@ -81,6 +81,8 @@ end Package_Name;
 ### **Example: `math_utils.adb`**
 
 ```ada
+with Ada.Numerics.Elementary_Functions; use Ada.Numerics.Elementary_Functions;  -- Sqrt
+
 package body Math_Utils is
    function Dot_Product (A, B : Vector) return Float is
       Result : Float := 0.0;
@@ -172,7 +174,7 @@ package Bank_Account is
 private
    type Account is record
       Owner : String(1..50);
-      Current_Balance : Float;
+      Current_Balance : Float := 0.0;
    end record;
 end Bank_Account;
 ```
@@ -393,9 +395,8 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Main is
    Input : String := "  hello world  ";
-   Output : String;
+   Output : constant String := To_Upper(Trim(Input));  -- String needs a size
 begin
-   Output := To_Upper(Trim(Input));
    Put_Line("Result: " & Output);
 end Main;
 ```

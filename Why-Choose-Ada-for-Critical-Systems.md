@@ -47,9 +47,9 @@ Ada’s **strong, static typing** catches errors **before the program runs**:
   Y: Float := 3.14;
   X := Y;  -- ❌ Compile-time error: Type mismatch
   ```
-- **Uninitialized Variables:** Ada **requires** explicit initialization.
+- **Uninitialized Variables:** Ada does not require initialization, but GNAT warns when a variable may be read before it is assigned, and SPARK proves it never happens.
   ```ada
-  X: Integer;  -- ❌ Compile-time error: Uninitialized variable
+  X: Integer;  -- ⚠ Legal, but X has no defined value until assigned (GNAT warns if it is read first)
   X: Integer := 0;  -- ✅ Correct: Explicit initialization
   ```
 - **Array Bounds:** Ada **checks** array indices at runtime.
@@ -138,6 +138,7 @@ package body Math_Ops is
 end Math_Ops;
 
 -- main.adb (Usage)
+with Ada.Text_IO; use Ada.Text_IO;
 with Math_Ops; use Math_Ops;
 procedure Main is
 begin
@@ -174,21 +175,28 @@ Ada’s **tasking model** is **uniquely suited for critical systems**:
 **Example: Producer-Consumer Pattern**
 
 ```ada
+Max_Size : constant := 10;
+type Item_Array is array (1 .. Max_Size) of Integer;
+
 protected type Buffer is
    entry Append(Item: Integer);
    entry Take(Item: out Integer);
+private
+   Data  : Item_Array;
+   Count : Natural := 0;
 end Buffer;
 
 protected body Buffer is
    entry Append(Item: Integer) when Count < Max_Size is
    begin
-      Data(Count) := Item;
       Count := Count + 1;
+      Data(Count) := Item;
    end Append;
    
    entry Take(Item: out Integer) when Count > 0 is
    begin
       Item := Data(1);
+      Data(1 .. Count - 1) := Data(2 .. Count);  -- keep FIFO order
       Count := Count - 1;
    end Take;
 end Buffer;
@@ -418,9 +426,10 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Safe_Counter is
    protected type Counter is
-      Value: Integer := 0;
       procedure Increment;
       function Get return Integer;
+   private
+      Value: Integer := 0;  -- data must be in the private part
    end Counter;
    
    protected body Counter is
@@ -496,4 +505,4 @@ gnatmake safe_counter.adb
 
 ## 🤝 **Contributing**
 
-Found a mistake or have additional insights on using Ada for critical systems? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls) to share your knowledge!
+Found a mistake or have additional insights on using Ada for critical systems? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls) to share your knowledge!

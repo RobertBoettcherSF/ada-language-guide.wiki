@@ -12,7 +12,7 @@
 - **Time arithmetic** (e.g., adding a duration to a time point).
 - **Time comparisons** (e.g., checking if one time is before another).
 
-Unlike lower-level time libraries (e.g., C’s `time.h`), `Ada.Calendar` is **strongly typed** and **designed for safety and clarity**, with built-in support for **leap seconds, time zones, and daylight saving time** (via child packages).
+Unlike lower-level time libraries (e.g., C’s `time.h`), `Ada.Calendar` is **strongly typed** and **designed for safety and clarity**, with child packages for **formatting**, **time-zone offsets** and **day arithmetic** (`Ada.Calendar.Formatting`, `Ada.Calendar.Time_Zones`, `Ada.Calendar.Arithmetic`).
 
 ---
 
@@ -38,24 +38,24 @@ Unlike lower-level time libraries (e.g., C’s `time.h`), `Ada.Calendar` is **st
 
 | Type                  | Description                                          | Example                           |
 | --------------------- | ---------------------------------------------------- | --------------------------------- |
-| **`Time`**            | A **point in time** (e.g., "2026-08-02 14:30:00").   | `Clock` returns the current time. |
-| **`Day_Number`**      | Number of **days since the Ada epoch** (0001-01-01). | `Day_Number(Time)`                |
-| **`Day_Duration`**    | A **duration in days** (can be fractional).          | `Seconds(60) = 1.0/86_400`        |
-| **`Year_Number`**     | A **year** (range: `1..9999`).                       | `2026`                            |
+| **`Time`**            | A **point in time** (private type).                  | `Clock` returns the current time. |
+| **`Duration`**        | A span of time in **seconds** (fixed point).         | `3_600.0` (one hour)              |
+| **`Day_Duration`**    | Seconds within a day (range: `0.0 .. 86_400.0`).     | `Seconds(Now)` = seconds since midnight |
+| **`Year_Number`**     | A **year** (range: `1901..2399`).                    | `2026`                            |
 | **`Month_Number`**    | A **month** (range: `1..12`).                        | `8` (August)                      |
 | **`Day_Number`**      | A **day of the month** (range: `1..31`).             | `2`                               |
-| **`Hour_Number`**     | An **hour** (range: `0..23`).                        | `14`                              |
-| **`Minute_Number`**   | A **minute** (range: `0..59`).                       | `30`                              |
-| **`Second_Number`**   | A **second** (range: `0..59`).                       | `0`                               |
-| **`Second_Duration`** | A **duration in seconds** (can be fractional).       | `0.5` (500 milliseconds)          |
+| **`Hour_Number`**     | An **hour** (range: `0..23`), in `Ada.Calendar.Formatting`. | `14`                       |
+| **`Minute_Number`**   | A **minute** (range: `0..59`), in `Ada.Calendar.Formatting`. | `30`                      |
+| **`Second_Number`**   | A **second** (range: `0..59`), in `Ada.Calendar.Formatting`. | `0`                       |
+| **`Second_Duration`** | Fraction of a second (range: `0.0..1.0`), in `Ada.Calendar.Formatting`. | `0.5` (500 milliseconds) |
 
 
 ---
 
 ### **Epoch**
 
-- Ada’s **epoch** is **0001-01-01 00:00:00 UTC** (proleptic Gregorian calendar).
-- `Time` values are **relative to the epoch** (e.g., `Clock` returns the current time as a `Time` offset from the epoch).
+- Ada does **not** expose an epoch: `Time` is a private type, and the language only guarantees years **1901..2399**.
+- To get numbers out of a `Time`, use `Split`, `Year`, `Month`, `Day` and `Seconds` (or the richer versions in `Ada.Calendar.Formatting`).
 
 ---
 
@@ -71,19 +71,19 @@ with Ada.Calendar; use Ada.Calendar;
 procedure Get_Current_Time is
    Now : Time := Clock;
 begin
-   -- Use Now for time operations
+   null;  -- Use Now for time operations
 end Get_Current_Time;
 ```
 
 ---
 
-### **`To_Duration` and `To_Day_Duration`**
+### **`Seconds` and `Day`**
 
-Convert a `Time` to a duration since the epoch:
+There is no "duration since the epoch" function. `Seconds` gives the seconds since midnight and `Day` the day of the month:
 
 ```ada
-Duration_Since_Epoch : Day_Duration := To_Duration(Now);
-Days_Since_Epoch : Day_Number := To_Day_Duration(Now);
+Seconds_Since_Midnight : Day_Duration := Seconds(Now);
+Day_Of_Month : Day_Number := Day(Now);
 ```
 
 ---
@@ -92,7 +92,7 @@ Days_Since_Epoch : Day_Number := To_Day_Duration(Now);
 
 ### **Adding/Subtracting Durations**
 
-Use **`+` and `-`** to add/subtract durations from a `Time`:
+Use **`+` and `-`** to add/subtract a `Duration` (in seconds) to/from a `Time`:
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
@@ -102,27 +102,28 @@ procedure Time_Arithmetic is
    One_Hour_Later : Time;
    One_Day_Ago : Time;
 begin
-   -- Add 1 hour (3600 seconds)
-   One_Hour_Later := Now + Seconds(3600);
+   -- Add 1 hour (3600 seconds; Duration is measured in seconds)
+   One_Hour_Later := Now + 3_600.0;
 
-   -- Subtract 1 day
-   One_Day_Ago := Now - Day_Duration(1);
+   -- Subtract 1 day (86 400 seconds)
+   One_Day_Ago := Now - 86_400.0;
 end Time_Arithmetic;
 ```
 
 ---
 
-### **`Seconds`, `Minutes`, `Hours`, `Days`**
+### **Minutes, hours and days**
 
-Helper functions to create durations:
+Ada has no `Minutes(N)`/`Hours(N)`/`Days(N)` helpers. A `Duration` is a number of seconds, so declare named constants:
 
 
-| Function         | Description              | Example                    |
-| ---------------- | ------------------------ | -------------------------- |
-| **`Seconds(N)`** | Duration of `N` seconds. | `Seconds(60) = 1.0/86_400` |
-| **`Minutes(N)`** | Duration of `N` minutes. | `Minutes(60) = 1.0/1440`   |
-| **`Hours(N)`**   | Duration of `N` hours.   | `Hours(24) = 1.0`          |
-| **`Days(N)`**    | Duration of `N` days.    | `Days(1) = 1.0`            |
+| Constant                                     | Value            |
+| -------------------------------------------- | ---------------- |
+| **`One_Minute : constant Duration := 60.0;`**    | 60 seconds       |
+| **`One_Hour : constant Duration := 3_600.0;`**   | 3 600 seconds    |
+| **`One_Day : constant Duration := 86_400.0;`**   | 86 400 seconds   |
+
+For whole days, `Ada.Calendar.Arithmetic` also offers `Now + Day_Count'(1)`.
 
 
 ---
@@ -131,23 +132,27 @@ Helper functions to create durations:
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Time_Arithmetic_Example is
+   One_Minute : constant Duration := 60.0;
+   One_Hour   : constant Duration := 60 * One_Minute;
+   One_Day    : constant Duration := 24 * One_Hour;
    Now : Time := Clock;
    Future : Time;
    Past : Time;
 begin
    -- Add 2 hours and 30 minutes
-   Future := Now + Hours(2) + Minutes(30);
+   Future := Now + 2 * One_Hour + 30 * One_Minute;
 
    -- Subtract 1 day and 12 hours
-   Past := Now - Days(1) - Hours(12);
+   Past := Now - One_Day - 12 * One_Hour;
 
-   -- Print results (requires Ada.Calendar.Formatting)
-   Put_Line("Now: " & To_String(Now));
-   Put_Line("Future: " & To_String(Future));
-   Put_Line("Past: " & To_String(Past));
+   -- Print results (Image comes from Ada.Calendar.Formatting, shown in UTC)
+   Put_Line("Now: " & Image(Now));
+   Put_Line("Future: " & Image(Future));
+   Put_Line("Past: " & Image(Past));
 end Time_Arithmetic_Example;
 ```
 
@@ -155,10 +160,11 @@ end Time_Arithmetic_Example;
 
 ## **5. Extracting Date and Time Components**
 
-Use **`Split`** to break down a `Time` into its components:
+Use **`Split`** to break down a `Time` into its components (the hour/minute/second version lives in `Ada.Calendar.Formatting`):
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 
 procedure Split_Time is
    Now : Time := Clock;
@@ -181,7 +187,7 @@ begin
       Sub_Second
    );
 
-   -- Use Year, Month, Day, etc.
+   -- Use Year, Month, Day, etc. (UTC unless you pass Time_Zone =>)
 end Split_Time;
 ```
 
@@ -191,6 +197,7 @@ end Split_Time;
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Print_Current_Date is
@@ -201,8 +208,9 @@ procedure Print_Current_Date is
    Hour : Hour_Number;
    Minute : Minute_Number;
    Second : Second_Number;
+   Sub_Second : Second_Duration;
 begin
-   Split(Now, Year, Month, Day, Hour, Minute, Second);
+   Split(Now, Year, Month, Day, Hour, Minute, Second, Sub_Second);
 
    Put_Line(
       Year'Image & "-" &
@@ -218,7 +226,7 @@ end Print_Current_Date;
 **Output:**
 
 ```
- 2026- 8- 2  14:30: 0
+ 2026- 8- 2  14: 30: 0
 ```
 
 ---
@@ -235,15 +243,15 @@ Provides **formatted I/O** for `Time` values. This is the most common way to **p
 - **`Day_Number`**: Same as `Ada.Calendar.Day_Number`.
 - **`Year_Number`**, **`Month_Number`**, etc.: Same as in `Ada.Calendar`.
 
-#### **Key Procedures**
+#### **Key Functions**
 
 
 | Procedure       | Description                       | Example                                |
 | --------------- | --------------------------------- | -------------------------------------- |
-| **`Put`**       | Write a `Time` to a file/string.  | `Put(File, Now);`                      |
-| **`Get`**       | Read a `Time` from a file/string. | `Get(File, Now);`                      |
-| **`To_String`** | Convert `Time` to a `String`.     | `S := To_String(Now);`                 |
-| **`Value`**     | Parse a `String` into a `Time`.   | `Now := Value("2026-08-02 14:30:00");` |
+| **`Image`** (Time)     | `Time` to `"YYYY-MM-DD HH:MM:SS"` (UTC by default). | `S := Image(Now);`                     |
+| **`Value`** (Time)     | Parse `"YYYY-MM-DD HH:MM:SS"` into a `Time`.      | `Now := Value("2026-08-02 14:30:00");` |
+| **`Image`** (Duration) | `Duration` to `"HH:MM:SS"`.                        | `S := Image(Elapsed);`                 |
+| **`Value`** (Duration) | Parse `"HH:MM:SS"` into a `Duration`.              | `D := Value("01:30:00");`              |
 
 
 ---
@@ -257,7 +265,7 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Format_Time is
    Now : Time := Clock;
-   Formatted_Time : String := To_String(Now);
+   Formatted_Time : String := Image(Now);  -- "YYYY-MM-DD HH:MM:SS", UTC
 begin
    Put_Line("Formatted time: " & Formatted_Time);
 end Format_Time;
@@ -273,24 +281,25 @@ Formatted time: 2026-08-02 14:30:00
 
 ### **Custom Date/Time Formats**
 
-Use **`Set_Output_Format`** and **`Set_Input_Format`** to customize the format:
+Standard Ada only has the fixed format above. For custom formats, GNAT provides **`GNAT.Calendar.Time_IO`** (GNAT-specific, not portable):
 
 ```ada
-with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
+with Ada.Calendar; use Ada.Calendar;
+with GNAT.Calendar.Time_IO; use GNAT.Calendar.Time_IO;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Custom_Format is
    Now : Time := Clock;
 begin
-   -- Set output format to "YYYY-MM-DD HH:MI:SS"
-   Set_Output_Format("YYYY-MM-DD HH:MI:SS");
-   Put_Line(To_String(Now));
+   -- Output with a picture string (GNU date style directives)
+   Put_Line(Image(Now, "%Y-%m-%d %H:%M:%S"));
+   Put_Line(Image(Now, "%d/%m/%Y"));
 
-   -- Set input format to parse "DD/MM/YYYY"
-   Set_Input_Format("DD/MM/YYYY");
+   -- Value accepts several fixed layouts, e.g. "dd mmm yyyy"
    declare
-      Parsed_Time : Time := Value("02/08/2026");
+      Parsed_Time : Time := Value("02 Aug 2026");
    begin
-      Put_Line(To_String(Parsed_Time));
+      Put_Line(Image(Parsed_Time, ISO_Date));
    end;
 end Custom_Format;
 ```
@@ -302,17 +311,19 @@ end Custom_Format;
 
 | Specifier   | Description                      | Example  |
 | ----------- | -------------------------------- | -------- |
-| **`YYYY`**  | 4-digit year                     | `2026`   |
-| **`YY`**    | 2-digit year                     | `26`     |
-| **`MM`**    | 2-digit month                    | `08`     |
-| **`DD`**    | 2-digit day                      | `02`     |
-| **`HH`**    | 2-digit hour (24-hour)           | `14`     |
-| **`MI`**    | 2-digit minute                   | `30`     |
-| **`SS`**    | 2-digit second                   | `00`     |
-| **`MS`**    | Milliseconds                     | `123`    |
-| **`AM/PM`** | Meridian indicator               | `PM`     |
-| **`Day`**   | Day of the week (e.g., "Monday") | `Monday` |
-| **`Month`** | Month name (e.g., "August")      | `August` |
+| **`%Y`**  | 4-digit year                     | `2026`   |
+| **`%y`**  | 2-digit year                     | `26`     |
+| **`%m`**  | 2-digit month                    | `08`     |
+| **`%d`**  | 2-digit day                      | `02`     |
+| **`%H`**  | 2-digit hour (24-hour)           | `14`     |
+| **`%M`**  | 2-digit minute                   | `30`     |
+| **`%S`**  | 2-digit second                   | `00`     |
+| **`%i`**  | Milliseconds                     | `123`    |
+| **`%p`**  | AM/PM indicator                  | `PM`     |
+| **`%A`**  | Day of the week (e.g., "Monday") | `Monday` |
+| **`%B`**  | Month name (e.g., "August")      | `August` |
+
+(These are `GNAT.Calendar.Time_IO` picture directives.)
 
 
 ---
@@ -320,6 +331,7 @@ end Custom_Format;
 ### **Example: Parsing a Date String**
 
 ```ada
+with Ada.Calendar; use Ada.Calendar;
 with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 with Ada.Text_IO; use Ada.Text_IO;
 
@@ -331,7 +343,7 @@ begin
    Parsed_Time := Value(Input);
 
    -- Print the parsed time
-   Put_Line("Parsed time: " & To_String(Parsed_Time));
+   Put_Line("Parsed time: " & Image(Parsed_Time));
 end Parse_Date;
 ```
 
@@ -339,23 +351,22 @@ end Parse_Date;
 
 ## **7. Time Zones and UTC**
 
-### **`Ada.Calendar.Time_Zones`** (Ada 2012+)
+### **`Ada.Calendar.Time_Zones`** (Ada 2005+)
 
-Provides support for **time zones** and **UTC/local time conversions**.
+Provides the **offset between local time and UTC**. A `Time` is a single point in time; the time zone only matters when you split or format it.
 
 #### **Key Types**
 
-- **`Time_Offset`**: Offset from UTC in **seconds** (e.g., `+3600` for UTC+1).
-- **`Time_Zone`**: A time zone identifier (e.g., `"UTC"`, `"Europe/Berlin"`).
+- **`Time_Offset`**: Offset from UTC in **minutes** (e.g., `60` for UTC+1).
+- There is **no** named time-zone type: only the operating system's local zone is known.
 
 #### **Key Functions**
 
 
-| Function          | Description                         | Example                        |
-| ----------------- | ----------------------------------- | ------------------------------ |
-| **`UTC_Time`**    | Convert a local `Time` to UTC.      | `UTC_Time(Now)`                |
-| **`Local_Time`**  | Convert a UTC `Time` to local time. | `Local_Time(UTC_Time(Now))`    |
-| **`Time_Offset`** | Get the offset for a time zone.     | `Time_Offset("Europe/Berlin")` |
+| Function                | Description                                         | Example                                  |
+| ----------------------- | --------------------------------------------------- | ---------------------------------------- |
+| **`Local_Time_Offset`** | Local offset from UTC (minutes) at a given time.    | `Local_Time_Offset(Now)`                 |
+| **`Formatting.Image`**  | Show a `Time` in a zone via its `Time_Zone` parameter. | `Image(Now, Time_Zone => Local_Time_Offset)` |
 
 
 ---
@@ -364,15 +375,16 @@ Provides support for **time zones** and **UTC/local time conversions**.
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 with Ada.Calendar.Time_Zones; use Ada.Calendar.Time_Zones;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure UTC_Local_Time is
-   Now : Time := Clock;  -- Local time
-   UTC_Now : Time := UTC_Time(Now);
+   Now    : Time := Clock;                 -- one point in time
+   Offset : Time_Offset := Local_Time_Offset(Now);  -- minutes east of UTC
 begin
-   Put_Line("Local time: " & To_String(Now));
-   Put_Line("UTC time: " & To_String(UTC_Now));
+   Put_Line("Local time: " & Image(Now, Time_Zone => Offset));
+   Put_Line("UTC time: " & Image(Now));    -- Time_Zone defaults to 0 (UTC)
 end UTC_Local_Time;
 ```
 
@@ -380,11 +392,12 @@ end UTC_Local_Time;
 
 ### **Daylight Saving Time (DST)**
 
-- `Ada.Calendar.Time_Zones` **automatically handles DST** for time zones that observe it.
-- Use **`Is_DST`** to check if a time is in DST:
+- `Local_Time_Offset(Date)` already includes DST for the system's local zone.
+- There is no `Is_DST` function, but you can compare the offset with the zone's standard offset:
 
 ```ada
-if Is_DST(Now, "Europe/Berlin") then
+-- On a machine set to Europe/Berlin: +60 minutes in winter, +120 in summer
+if Local_Time_Offset(Now) = 120 then
    Put_Line("Daylight Saving Time is active.");
 end if;
 ```
@@ -395,19 +408,23 @@ end if;
 
 ### **Calculating Time Differences**
 
-Subtract two `Time` values to get a `Day_Duration`:
+Subtract two `Time` values to get a `Duration` (in seconds):
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Time_Difference is
    Start : Time := Clock;
-   -- Simulate some work
-   delay 1.0;  -- Delay for 1 second (requires Ada.Real_Time)
-   End_Time : Time := Clock;
-   Difference : Day_Duration := End_Time - Start;
 begin
-   Put_Line("Time difference: " & Day_Duration'Image(Difference) & " days");
+   -- Simulate some work
+   delay 1.0;  -- Delay for 1 second
+   declare
+      End_Time : Time := Clock;
+      Difference : Duration := End_Time - Start;  -- in seconds
+   begin
+      Put_Line("Time difference: " & Duration'Image(Difference) & " seconds");
+   end;
 end Time_Difference;
 ```
 
@@ -418,9 +435,9 @@ end Time_Difference;
 
 | Conversion            | Description                         | Example                                 |
 | --------------------- | ----------------------------------- | --------------------------------------- |
-| **`To_Seconds`**      | Convert `Day_Duration` to seconds.  | `Seconds := To_Seconds(Difference);`    |
-| **`To_Duration`**     | Convert seconds to `Day_Duration`.  | `Duration := To_Duration(Seconds(60));` |
-| **`To_Day_Duration`** | Convert `Time` to days since epoch. | `Days := To_Day_Duration(Now);`         |
+| **Type conversion**   | `Duration` is already in seconds.   | `Secs : Float := Float(Difference);`    |
+| **`Formatting.Image`** | `Duration` to `"HH:MM:SS"`.        | `Image(Difference)`                     |
+| **`Arithmetic.Difference`** | Whole days between two times. | `Difference(Later, Now, Days, Secs, Leaps);` |
 
 
 ---
@@ -433,17 +450,20 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Human_Readable_Duration is
    Start : Time := Clock;
+begin
    -- Simulate some work
    delay 2.5;  -- Delay for 2.5 seconds
-   End_Time : Time := Clock;
-   Difference : Day_Duration := End_Time - Start;
-   Total_Seconds : Second_Duration := To_Seconds(Difference);
-begin
-   Put_Line(
-      "Duration: " &
-      Integer'Image(Integer(Total_Seconds / 60)) & " minutes and " &
-      Integer'Image(Integer(Total_Seconds mod 60)) & " seconds"
-   );
+   declare
+      End_Time : Time := Clock;
+      Difference : Duration := End_Time - Start;
+      Total_Seconds : Natural := Natural(Float'Truncation(Float(Difference)));
+   begin
+      Put_Line(
+         "Duration: " &
+         Integer'Image(Total_Seconds / 60) & " minutes and " &
+         Integer'Image(Total_Seconds mod 60) & " seconds"
+      );
+   end;
 end Human_Readable_Duration;
 ```
 
@@ -461,11 +481,13 @@ Use **`=`, `/=`, `<`, `<=`, `>`, `>=`** to compare `Time` values:
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Compare_Times is
+   One_Hour : constant Duration := 3_600.0;
    Now : Time := Clock;
-   Later : Time := Now + Hours(1);
-   Earlier : Time := Now - Hours(1);
+   Later : Time := Now + One_Hour;
+   Earlier : Time := Now - One_Hour;
 begin
    if Now < Later then
       Put_Line("Now is before Later.");
@@ -485,7 +507,7 @@ end Compare_Times;
 
 ## **10. Time Attributes**
 
-`Ada.Calendar` provides **attributes** for `Time` values:
+`Ada.Calendar` and `Ada.Calendar.Formatting` provide **functions** that pick parts out of a `Time` (they are functions, not attributes):
 
 
 | Attribute              | Description                           | Example                              |
@@ -493,12 +515,12 @@ end Compare_Times;
 | **`Year(Now)`**        | Year of `Now`.                        | `Year_Number := Year(Now);`          |
 | **`Month(Now)`**       | Month of `Now`.                       | `Month_Number := Month(Now);`        |
 | **`Day(Now)`**         | Day of `Now`.                         | `Day_Number := Day(Now);`            |
-| **`Hour(Now)`**        | Hour of `Now`.                        | `Hour_Number := Hour(Now);`          |
-| **`Minute(Now)`**      | Minute of `Now`.                      | `Minute_Number := Minute(Now);`      |
-| **`Second(Now)`**      | Second of `Now`.                      | `Second_Number := Second(Now);`      |
-| **`Subsecond(Now)`**   | Subsecond of `Now`.                   | `Second_Duration := Subsecond(Now);` |
-| **`Day_Of_Week(Now)`** | Day of the week (1=Monday, 7=Sunday). | `Day_Number := Day_Of_Week(Now);`    |
-| **`Day_Of_Year(Now)`** | Day of the year (1-365/366).          | `Day_Number := Day_Of_Year(Now);`    |
+| **`Hour(Now)`**        | Hour of `Now` (`Formatting`).         | `Hour_Number := Hour(Now);`          |
+| **`Minute(Now)`**      | Minute of `Now` (`Formatting`).       | `Minute_Number := Minute(Now);`      |
+| **`Second(Now)`**      | Second of `Now` (`Formatting`).       | `Second_Number := Second(Now);`      |
+| **`Sub_Second(Now)`**  | Fraction of a second (`Formatting`).  | `Second_Duration := Sub_Second(Now);` |
+| **`Day_Of_Week(Now)`** | Day of the week, `Monday`..`Sunday` (`Formatting`). | `Day_Name := Day_Of_Week(Now);` |
+| **`Day_In_Year(Now)`** | Day of the year, 1..366 (GNAT-specific `GNAT.Calendar`). | `D := GNAT.Calendar.Day_In_Year(Now);` |
 
 
 ---
@@ -507,11 +529,12 @@ end Compare_Times;
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Day_Of_Week_Example is
    Now : Time := Clock;
-   Days : array (1..7) of String(1..9) := (
+   Days : array (Day_Name) of String(1..9) := (
       "Monday   ",
       "Tuesday  ",
       "Wednesday",
@@ -536,9 +559,12 @@ Today is: Sunday
 
 ### **Leap Years**
 
-Use **`Is_Leap_Year`** to check if a year is a leap year:
+Ada has no `Is_Leap_Year` function, but it is a one-line expression function:
 
 ```ada
+function Is_Leap_Year (Y : Year_Number) return Boolean is
+  (Y mod 4 = 0 and then (Y mod 100 /= 0 or else Y mod 400 = 0));
+
 if Is_Leap_Year(2026) then
    Put_Line("2026 is a leap year.");
 else
@@ -550,10 +576,7 @@ end if;
 
 ### **Leap Seconds**
 
-Ada’s `Time` type **supports leap seconds** (unlike many other languages). Leap seconds are automatically handled by `Ada.Calendar` when:
-
-- Reading time from external sources (e.g., NTP).
-- Performing time arithmetic (e.g., adding durations).
+`Ada.Calendar.Formatting` has a `Leap_Second` parameter on `Split` and `Time_Of`, and `Ada.Calendar.Arithmetic.Difference` reports leap seconds. GNAT only counts leap seconds if the program is bound with leap-second support enabled (`gnatbind -y`).
 
 ---
 
@@ -561,7 +584,7 @@ Ada’s `Time` type **supports leap seconds** (unlike many other languages). Lea
 
 ### **`delay` Statement**
 
-Use the `delay` statement to pause execution for a **duration** (requires `Ada.Real_Time` for sub-second precision):
+Use the `delay` statement to pause execution for a **duration** in seconds (fractions such as `0.5` work without any extra package):
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
@@ -584,9 +607,10 @@ Pause execution until a **specific time**:
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Delay_Until_Example is
-   Wake_Up_Time : Time := Clock + Minutes(10);
+   Wake_Up_Time : Time := Clock + 10 * 60.0;  -- 10 minutes from now
 begin
    Put_Line("Going to sleep...");
    delay until Wake_Up_Time;
@@ -600,10 +624,11 @@ end Delay_Until_Example;
 
 ### **Creating a Time from Date Components**
 
-Use **`Time_Of`** to create a `Time` from year, month, day, etc.:
+Use **`Time_Of`** to create a `Time` from year, month, day, etc. (the version with hours and minutes is in `Ada.Calendar.Formatting`):
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 
 procedure Create_Time is
    Custom_Time : Time := Time_Of(
@@ -615,7 +640,7 @@ procedure Create_Time is
       Second  => 0,
       Sub_Second => 0.0);
 begin
-   -- Use Custom_Time
+   null;  -- Use Custom_Time
 end Create_Time;
 ```
 
@@ -629,7 +654,7 @@ with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Countdown_Timer is
-   Target_Time : Time := Clock + Minutes(5);  -- 5 minutes from now
+   Target_Time : Time := Clock + 5 * 60.0;  -- 5 minutes from now
    Now : Time;
 begin
    loop
@@ -638,7 +663,7 @@ begin
          Put_Line("Time's up!");
          exit;
       end if;
-      Put_Line("Time remaining: " & To_Duration_String(Target_Time - Now));
+      Put_Line("Time remaining: " & Image(Target_Time - Now));  -- "HH:MM:SS"
       delay 1.0;  -- Wait 1 second
    end loop;
 end Countdown_Timer;
@@ -654,6 +679,7 @@ end Countdown_Timer;
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 
 procedure Add_Month is
    Now : Time := Clock;
@@ -668,13 +694,14 @@ begin
    Split(Now, Year, Month, Day, Hour, Minute, Second, Sub_Second);
 
    -- Add 1 month
-   Month := Month + 1;
-   if Month > 12 then
+   if Month = 12 then
       Month := 1;
       Year := Year + 1;
+   else
+      Month := Month + 1;
    end if;
 
-   -- Recombine into a Time
+   -- Recombine into a Time (raises Time_Error for e.g. 31 April)
    Now := Time_Of(Year, Month, Day, Hour, Minute, Second, Sub_Second);
 end Add_Month;
 ```
@@ -686,7 +713,7 @@ end Add_Month;
 ### **✅ Do**
 
 - **Use `Ada.Calendar` for all time/date operations** (avoid reinventing the wheel).
-- **Handle time zones explicitly** (use `Ada.Calendar.Time_Zones` for UTC/local conversions).
+- **Handle time zones explicitly** (pass `Time_Zone =>` to `Formatting` routines; get the local offset from `Ada.Calendar.Time_Zones`).
 - **Use `Formatting` for human-readable output** (avoid manual string formatting).
 - **Validate dates** (e.g., check `Month` is 1-12, `Day` is valid for the month).
 - **Use `delay until` for scheduling** (more precise than `delay` for specific times).
@@ -695,10 +722,10 @@ end Add_Month;
 ### **❌ Avoid**
 
 - **Assuming `Time` is an integer** (it is an opaque type; use `Split` or `Time_Of` for components).
-- **Hardcoding time formats** (use `Set_Output_Format`/`Set_Input_Format`).
+- **Hand-rolled date strings** (use `Formatting.Image`, or `GNAT.Calendar.Time_IO` for custom formats).
 - **Ignoring time zones** (always specify UTC or local time explicitly).
 - **Using `delay` for long durations** (use `delay until` or a loop with shorter delays).
-- **Assuming all years have 365 days** (use `Is_Leap_Year` and `Day_Of_Year`).
+- **Assuming all years have 365 days** (use `Ada.Calendar.Arithmetic` for day counts).
 
 ---
 
@@ -708,11 +735,11 @@ end Add_Month;
 | Issue                                     | Solution                                                                 |
 | ----------------------------------------- | ------------------------------------------------------------------------ |
 | **`Constraint_Error` on invalid dates**   | Validate dates before calling `Time_Of` (e.g., check `Month` is 1-12).   |
-| **Time zone confusion**                   | Use `UTC_Time` and `Local_Time` explicitly.                              |
+| **Time zone confusion**                   | `Formatting` defaults to UTC; pass `Time_Zone => Local_Time_Offset` for local time. |
 | **Leap second mismatches**                | Use `Ada.Calendar`’s built-in support (avoid manual calculations).       |
-| **Floating-point precision in durations** | Use `Day_Duration` for days and `Second_Duration` for sub-day durations. |
+| **Durations longer than a day**           | Use `Duration`, not `Day_Duration` (which stops at 86 400 seconds).      |
 | **`delay` not precise enough**            | Use `Ada.Real_Time` for sub-second precision.                            |
-| **Parsing fails with custom formats**     | Ensure the input string matches the format set by `Set_Input_Format`.    |
+| **Parsing fails with custom formats**     | `Formatting.Value` only accepts `"YYYY-MM-DD HH:MM:SS"`; use `GNAT.Calendar.Time_IO.Value` for other layouts. |
 
 
 ---
@@ -722,13 +749,14 @@ end Add_Month;
 ```ada
 with Ada.Calendar; use Ada.Calendar;
 with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Event_Scheduler is
    -- Define an event type
    type Event is record
-      Name : String(1..50);
-      Time : Time;
+      Name : Unbounded_String;
+      At_Time : Time;
    end record;
 
    -- Array of events
@@ -740,7 +768,7 @@ procedure Event_Scheduler is
    procedure Add_Event (Name : String; T : Time) is
    begin
       Event_Count := Event_Count + 1;
-      Events(Event_Count) := Event'(Name => Name, Time => T);
+      Events(Event_Count) := (Name => To_Unbounded_String(Name), At_Time => T);
    end Add_Event;
 
    -- Check and execute events
@@ -748,16 +776,16 @@ procedure Event_Scheduler is
       Now : Time := Clock;
    begin
       for I in 1..Event_Count loop
-         if Now >= Events(I).Time then
-            Put_Line("Event: " & Events(I).Name & " at " & To_String(Events(I).Time));
+         if Now >= Events(I).At_Time then
+            Put_Line("Event: " & To_String(Events(I).Name) & " at " & Image(Events(I).At_Time));
          end if;
       end loop;
    end Check_Events;
 
 begin
    -- Add some events
-   Add_Event("Meeting", Clock + Minutes(30));
-   Add_Event("Lunch", Clock + Hours(2));
+   Add_Event("Meeting", Clock + 30 * 60.0);
+   Add_Event("Lunch", Clock + 2 * 3_600.0);
 
    -- Check events
    Check_Events;
@@ -779,29 +807,27 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Time_Difference_Calculator is
    Start_Time, End_Time : Time;
-   Difference : Day_Duration;
-   Total_Seconds : Second_Duration;
+   Difference : Duration;
+   Total_Seconds : Natural;
 begin
    -- Get start and end times from user
-   Put("Enter start time (YYYY-MM-DD HH:MI:SS): ");
-   Get_Line(To_String(Start_Time));
-   Start_Time := Value(To_String(Start_Time));
+   Put("Enter start time (YYYY-MM-DD HH:MM:SS): ");
+   Start_Time := Value(Get_Line);
 
-   Put("Enter end time (YYYY-MM-DD HH:MI:SS): ");
-   Get_Line(To_String(End_Time));
-   End_Time := Value(To_String(End_Time));
+   Put("Enter end time (YYYY-MM-DD HH:MM:SS): ");
+   End_Time := Value(Get_Line);
 
-   -- Calculate difference
+   -- Calculate difference (end must be after start)
    Difference := End_Time - Start_Time;
-   Total_Seconds := To_Seconds(Difference);
+   Total_Seconds := Natural(Difference);
 
    -- Print result
-   Put_Line("Time difference: " & To_Duration_String(Difference));
+   Put_Line("Time difference: " & Image(Difference));  -- "HH:MM:SS"
    Put_Line(
       "Total: " &
-      Integer'Image(Integer(Total_Seconds / 3600)) & " hours, " &
-      Integer'Image(Integer((Total_Seconds mod 3600) / 60)) & " minutes, " &
-      Integer'Image(Integer(Total_Seconds mod 60)) & " seconds"
+      Integer'Image(Total_Seconds / 3600) & " hours, " &
+      Integer'Image((Total_Seconds mod 3600) / 60) & " minutes, " &
+      Integer'Image(Total_Seconds mod 60) & " seconds"
    );
 end Time_Difference_Calculator;
 ```
@@ -812,15 +838,16 @@ end Time_Difference_Calculator;
 
 ```ada
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Recurring_Event is
-   -- Every 3 days
-   Interval : Day_Duration := 3.0;
+   -- Every 3 days (Duration is in seconds)
+   Interval : Duration := 3 * 86_400.0;
    Next_Event : Time := Clock + Interval;
 begin
    loop
-      Put_Line("Event triggered at " & To_String(Clock));
+      Put_Line("Event triggered at " & Image(Clock));
       delay until Next_Event;
       Next_Event := Next_Event + Interval;
    end loop;
@@ -833,7 +860,7 @@ end Recurring_Event;
 
 - **`Clock` is efficient**: Calling `Clock` is typically a **constant-time operation** (O(1)).
 - **Time arithmetic is fast**: Adding/subtracting durations is **O(1)**.
-- **Formatting/parsing is slower**: Use `To_String` and `Value` sparingly in performance-critical code.
+- **Formatting/parsing is slower**: Use `Image` and `Value` sparingly in performance-critical code.
 - **Avoid busy-waiting**: Use `delay until` instead of loops with `delay` for scheduling.
 
 ---
@@ -869,24 +896,24 @@ end Recurring_Event;
 
 ### **Q: How do I get the current time in UTC?**
 
-A: Use `Ada.Calendar.Time_Zones.UTC_Time(Clock)`.
+A: `Clock` has no zone of its own; `Ada.Calendar.Formatting.Image(Clock)` shows it in UTC because `Time_Zone` defaults to `0`.
 
 ### **Q: How do I convert a `Time` to a Unix timestamp?**
 
 A: Unix timestamps count seconds since **1970-01-01 00:00:00 UTC**. Use:
 
 ```ada
-Unix_Epoch : constant Time := Time_Of(1970, 1, 1, 0, 0, 0, 0.0);
-Unix_Timestamp : Second_Duration := To_Seconds(Now - Unix_Epoch);
+Unix_Epoch : constant Time := Ada.Calendar.Formatting.Time_Of(1970, 1, 1, 0, 0, 0);  -- UTC
+Unix_Timestamp : Duration := Now - Unix_Epoch;  -- seconds
 ```
 
 ### **Q: How do I check if a year is a leap year?**
 
-A: Use `Is_Leap_Year(Year)`.
+A: There is no built-in; use `Y mod 4 = 0 and then (Y mod 100 /= 0 or else Y mod 400 = 0)`.
 
 ### **Q: How do I get the day of the week for a date?**
 
-A: Use `Day_Of_Week(Time)`. Returns `1` (Monday) to `7` (Sunday).
+A: Use `Ada.Calendar.Formatting.Day_Of_Week(Time)`. It returns a `Day_Name` (`Monday` .. `Sunday`).
 
 ### **Q: How do I add a month to a date?**
 
@@ -894,28 +921,28 @@ A: Split the time, increment the month, handle overflow, and recombine with `Tim
 
 ### **Q: How do I format a `Time` as "DD/MM/YYYY"?**
 
-A: Use `Ada.Calendar.Formatting`:
+A: Use GNAT's `GNAT.Calendar.Time_IO` (standard `Formatting.Image` has one fixed format):
 
 ```ada
-Set_Output_Format("DD/MM/YYYY");
-Put_Line(To_String(Now));
+Put_Line(GNAT.Calendar.Time_IO.Image(Now, "%d/%m/%Y"));
 ```
 
 ### **Q: How do I parse a date string like "2026-08-02"?**
 
-A: Use `Value` from `Ada.Calendar.Formatting`:
+A: Use `Value` from `Ada.Calendar.Formatting` (it needs the time part too):
 
 ```ada
-Parsed_Time := Value("2026-08-02");
+Parsed_Time := Ada.Calendar.Formatting.Value("2026-08-02 00:00:00");
 ```
 
 ### **Q: How do I handle time zones in Ada?**
 
-A: Use `Ada.Calendar.Time_Zones` (Ada 2012+). Example:
+A: Use `Ada.Calendar.Time_Zones` (Ada 2005+) together with the `Time_Zone` parameter of `Formatting`. Example:
 
 ```ada
-Local_Time := Clock;
-UTC_Time := Time_Zones.UTC_Time(Local_Time);
+Offset := Ada.Calendar.Time_Zones.Local_Time_Offset;  -- minutes east of UTC
+Put_Line(Ada.Calendar.Formatting.Image(Clock, Time_Zone => Offset));  -- local
+Put_Line(Ada.Calendar.Formatting.Image(Clock));                       -- UTC
 ```
 
 ### **Q: How do I measure elapsed time?**
@@ -926,12 +953,12 @@ A: Subtract two `Time` values:
 Start : Time := Clock;
 -- ...
 End_Time : Time := Clock;
-Elapsed : Day_Duration := End_Time - Start;
+Elapsed : Duration := End_Time - Start;  -- seconds
 ```
 
 ### **Q: How do I pause execution for 1 second?**
 
-A: Use `delay 1.0;` (requires `Ada.Real_Time` for sub-second precision).
+A: Use `delay 1.0;` (fractions such as `delay 0.25;` also work).
 
 ### **Q: Can I use `Ada.Calendar` in real-time systems?**
 
@@ -948,14 +975,14 @@ A: Yes, but for **high-precision timing** (e.g., microseconds), use `Ada.Real_Ti
 | **`Clock`**           | Get the current time.                                    |
 | **`Split`**           | Break a `Time` into components (year, month, day, etc.). |
 | **`Time_Of`**         | Create a `Time` from components.                         |
-| **`Day_Duration`**    | Duration in days (can be fractional).                    |
-| **`Second_Duration`** | Duration in seconds (can be fractional).                 |
+| **`Duration`**        | Span of time in seconds (`Day_Duration`: 0 .. 86 400 s). |
+| **`Second_Duration`** | Fraction of a second (`Formatting`).                     |
 | **`Formatting`**      | Format and parse `Time` as strings.                      |
-| **`Time_Zones`**      | Convert between UTC and local time (Ada 2012+).          |
+| **`Time_Zones`**      | Local offset from UTC (Ada 2005+).                       |
 | **`delay`**           | Pause execution for a duration.                          |
 | **`delay until`**     | Pause execution until a specific time.                   |
-| **`Is_Leap_Year`**    | Check if a year is a leap year.                          |
-| **`Day_Of_Week`**     | Get the day of the week (1=Monday, 7=Sunday).            |
+| **Leap years**        | No built-in; one-line expression function.               |
+| **`Day_Of_Week`**     | Day of the week as `Day_Name` (`Formatting`).            |
 
 
 ---

@@ -9,32 +9,30 @@ Ada provides **robust, type-safe, and efficient** ways to interact with database
 Ada supports a variety of **database systems** through specialized libraries and bindings. Below is a comparison of the most popular options:
 
 
-| **Database**             | **Ada Library/Binding**                                         | **License** | **GitHub Repository**                                                     | **Key Features**                           |
+| **Database**             | **Ada Library/Binding**                                         | **License** | **Repository**                                                            | **Key Features**                           |
 | ------------------------ | --------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------- | ------------------------------------------ |
-| **SQLite**               | [Ada-SQLite](https://github.com/Componolit/Ada-SQLite)          | MIT         | [Componolit/Ada-SQLite](https://github.com/Componolit/Ada-SQLite)         | Embedded, lightweight, zero-configuration. |
-| **PostgreSQL**           | [PostgreSQL-Ada](https://github.com/Componolit/PostgreSQL-Ada)  | MIT         | [Componolit/PostgreSQL-Ada](https://github.com/Componolit/PostgreSQL-Ada) | Full PostgreSQL support, async queries.    |
-| **PostgreSQL**           | [libpq Ada Binding](https://github.com/AdaCore/ada-libpq)       | GPL         | [Adacore/ada-libpq](https://github.com/AdaCore/ada-libpq)                 | Low-level PostgreSQL C API bindings.       |
-| **MySQL**                | [MySQL-Ada](https://github.com/BlakeMcBride/MySQL-Ada)          | MIT         | [BlakeMcBride/MySQL-Ada](https://github.com/BlakeMcBride/MySQL-Ada)       | Simple MySQL binding.                      |
-| **Oracle**               | [Ada Oracle Binding](https://github.com/SimonWright/oracle-ada) | GPL         | [SimonWright/oracle-ada](https://github.com/SimonWright/oracle-ada)       | Oracle Database bindings.                  |
-| **ODBC**                 | [Ada ODBC Binding](https://github.com/SimonWright/odbc-ada)     | GPL         | [SimonWright/odbc-ada](https://github.com/SimonWright/odbc-ada)           | Generic ODBC support.                      |
-| **SQLite (Alternative)** | [SQLite-Ada](https://github.com/lukes1412/sqlite-ada)           | MIT         | [lukes1412/sqlite-ada](https://github.com/lukes1412/sqlite-ada)           | Alternative SQLite binding.                |
-| **ORM**                  | [Matreshka](https://github.com/isp-ras/matreshka)               | GPL         | [isp-ras/matreshka](https://github.com/isp-ras/matreshka)                 | ORM, web framework, and database support.  |
+| **SQLite**               | GNATCOLL.SQL (`gnatcoll_sqlite`)                                | GPL-3.0 + runtime exception | [AdaCore/gnatcoll-db](https://github.com/AdaCore/gnatcoll-db) | Embedded, lightweight, zero-configuration. |
+| **PostgreSQL**           | GNATCOLL.SQL (`gnatcoll_postgres`)                              | GPL-3.0 + runtime exception | [AdaCore/gnatcoll-db](https://github.com/AdaCore/gnatcoll-db) | Same API as the SQLite backend.            |
+| **MySQL / MariaDB**      | Ada Database Objects (`ado_mysql`)                              | Apache-2.0  | [stcarrez/ada-ado](https://github.com/stcarrez/ada-ado)                   | Also supports SQLite and PostgreSQL.       |
+| **Oracle**               | Matreshka SQL (`matreshka_sql_oracle`)                          | BSD-3-Clause | [reznikmm/matreshka](https://github.com/reznikmm/matreshka)              | Driver over the Oracle Call Interface.     |
+| **ODBC**                 | No published binding: bind the C API with `Interfaces.C`        | —           | [unixODBC](https://www.unixodbc.org/)                                     | Generic access through any ODBC driver.    |
+| **ORM**                  | Ada Database Objects + Dynamo code generator                    | Apache-2.0  | [stcarrez/ada-ado](https://github.com/stcarrez/ada-ado)                   | Hibernate-style mapping of tables to Ada.  |
 
 
 ---
 
 ## **2. SQLite with Ada**
 
-**SQLite** is a **lightweight, embedded, serverless** SQL database engine. It is ideal for **embedded systems, local storage, and small-to-medium applications**. The [**Ada-SQLite**](https://github.com/Componolit/Ada-SQLite) library provides a **type-safe, Ada-like interface** to SQLite.
+**SQLite** is a **lightweight, embedded, serverless** SQL database engine. It is ideal for **embedded systems, local storage, and small-to-medium applications**. AdaCore's **GNATCOLL.SQL** library ([gnatcoll-db](https://github.com/AdaCore/gnatcoll-db)) provides an Ada interface to SQLite (and, with the same API, to PostgreSQL).
 
 ---
 
-### **A. Installing Ada-SQLite**
+### **A. Installing GNATCOLL SQLite**
 
-Use **Alire** to install Ada-SQLite:
+Use **Alire** to add the SQLite backend of GNATCOLL:
 
 ```bash
-alr with sqlite-ada
+alr with gnatcoll_sqlite
 ```
 
 ---
@@ -44,16 +42,19 @@ alr with sqlite-ada
 #### **1. Connecting to a Database**
 
 ```ada
-with SQLite;
+with GNATCOLL.SQL.Exec;   use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sqlite;
 
 procedure Connect_Database is
-   DB : SQLite.Database;
+   -- Describe the database (the file is created if it does not exist)
+   Descr : constant Database_Description :=
+     GNATCOLL.SQL.Sqlite.Setup ("my_database.db");
+   DB    : Database_Connection := Descr.Build_Connection;
 begin
-   -- Open or create a database
-   DB.Open ("my_database.db");
+   -- The connection is opened lazily, on the first query
 
-   -- Close the database when done
-   DB.Close;
+   -- Close the connection when done
+   Free (DB);  -- closes the connection
 end Connect_Database;
 ```
 
@@ -62,38 +63,34 @@ end Connect_Database;
 #### **2. Executing SQL Queries**
 
 ```ada
-with SQLite;
+with GNATCOLL.SQL.Exec;   use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sqlite;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Execute_Query is
-   DB     : SQLite.Database;
-   Query  : SQLite.Query;
-   Result : SQLite.Result_Set;
+   DB : Database_Connection :=
+     GNATCOLL.SQL.Sqlite.Setup ("my_database.db").Build_Connection;
+   R  : Forward_Cursor;
 begin
-   DB.Open ("my_database.db");
-
    -- Create a table
-   Query := DB.Prepare ("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT, age INTEGER)");
-   Query.Execute;
+   Execute (DB, "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT, age INTEGER)");
 
-   -- Insert data
-   Query := DB.Prepare ("INSERT INTO users (name, age) VALUES (?, ?)");
-   Query.Bind (1, "Alice");
-   Query.Bind (2, 30);
-   Query.Execute;
+   -- Insert data (? placeholders, values passed as parameters)
+   Execute (DB, "INSERT INTO users (name, age) VALUES (?, ?)",
+            Params => (1 => +"Alice", 2 => +30));
+   Commit (DB);
 
    -- Select data
-   Query := DB.Prepare ("SELECT * FROM users");
-   Result := Query.Execute;
+   R.Fetch (DB, "SELECT id, name, age FROM users");
 
-   while Result.Has_Next loop
-      Result.Next;
-      Put_Line ("ID: " & Integer'Image (Result.Column_Int (0)) & 
-               ", Name: " & Result.Column_Text (1) & 
-               ", Age: " & Integer'Image (Result.Column_Int (2)));
+   while R.Has_Row loop
+      Put_Line ("ID: " & Integer'Image (R.Integer_Value (0)) &
+               ", Name: " & R.Value (1) &
+               ", Age: " & Integer'Image (R.Integer_Value (2)));
+      R.Next;
    end loop;
 
-   DB.Close;
+   Free (DB);  -- closes the connection
 end Execute_Query;
 ```
 
@@ -102,31 +99,28 @@ end Execute_Query;
 #### **3. Using Transactions**
 
 ```ada
-with SQLite;
+with GNATCOLL.SQL.Exec;   use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sqlite;
 
 procedure Use_Transaction is
-   DB : SQLite.Database;
+   DB : Database_Connection :=
+     GNATCOLL.SQL.Sqlite.Setup ("my_database.db").Build_Connection;
+   Started : Boolean;
 begin
-   DB.Open ("my_database.db");
+   -- Start a transaction (GNATCOLL also starts one automatically
+   -- on the first statement that modifies the database)
+   Started := Start_Transaction (DB);
 
-   -- Start a transaction
-   DB.Execute ("BEGIN TRANSACTION");
+   -- Insert data
+   Execute (DB, "INSERT INTO users (name, age) VALUES ('Bob', 25)");
+   Execute (DB, "INSERT INTO users (name, age) VALUES ('Charlie', 35)");
 
-   begin
-      -- Insert data
-      DB.Execute ("INSERT INTO users (name, age) VALUES ('Bob', 25)");
-      DB.Execute ("INSERT INTO users (name, age) VALUES ('Charlie', 35)");
+   -- GNATCOLL does not raise exceptions for SQL errors: it records them.
+   -- Commit_Or_Rollback commits if every statement succeeded,
+   -- and rolls back otherwise.
+   Commit_Or_Rollback (DB);
 
-      -- Commit the transaction
-      DB.Execute ("COMMIT");
-   exception
-      when others =>
-         -- Rollback on error
-         DB.Execute ("ROLLBACK");
-         raise;
-   end;
-
-   DB.Close;
+   Free (DB);  -- closes the connection
 end Use_Transaction;
 ```
 
@@ -135,41 +129,35 @@ end Use_Transaction;
 #### **4. Prepared Statements with Parameters**
 
 ```ada
-with SQLite;
+with GNATCOLL.SQL.Exec;   use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sqlite;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Prepared_Statements is
-   DB     : SQLite.Database;
-   Query  : SQLite.Query;
-   User_ID : Integer;
-   Name    : String(1..50);
-   Age     : Integer;
-begin
-   DB.Open ("my_database.db");
+   DB : Database_Connection :=
+     GNATCOLL.SQL.Sqlite.Setup ("my_database.db").Build_Connection;
 
+   -- Prepare once, execute many times
+   Insert_User : constant Prepared_Statement :=
+     Prepare ("INSERT INTO users (name, age) VALUES (?, ?)");
+   Older_Than  : constant Prepared_Statement :=
+     Prepare ("SELECT id, name, age FROM users WHERE age > ?");
+   R : Forward_Cursor;
+begin
    -- Insert with parameters
-   Query := DB.Prepare ("INSERT INTO users (name, age) VALUES (?, ?)");
-   Query.Bind (1, "David");
-   Query.Bind (2, 40);
-   Query.Execute;
+   Execute (DB, Insert_User, Params => (1 => +"David", 2 => +40));
+   Commit (DB);
 
    -- Select with parameters
-   Query := DB.Prepare ("SELECT * FROM users WHERE age > ?");
-   Query.Bind (1, 30);
-   declare
-      Result : SQLite.Result_Set := Query.Execute;
-   begin
-      while Result.Has_Next loop
-         Result.Next;
-         User_ID := Result.Column_Int (0);
-         Name := Result.Column_Text (1);
-         Age := Result.Column_Int (2);
-         Put_Line ("ID: " & Integer'Image (User_ID) & 
-                  ", Name: " & Name & 
-                  ", Age: " & Integer'Image (Age));
-      end loop;
-   end;
+   R.Fetch (DB, Older_Than, Params => (1 => +30));
+   while R.Has_Row loop
+      Put_Line ("ID: " & Integer'Image (R.Integer_Value (0)) &
+               ", Name: " & R.Value (1) &
+               ", Age: " & Integer'Image (R.Integer_Value (2)));
+      R.Next;
+   end loop;
 
-   DB.Close;
+   Free (DB);  -- closes the connection
 end Prepared_Statements;
 ```
 
@@ -177,16 +165,16 @@ end Prepared_Statements;
 
 ## **3. PostgreSQL with Ada**
 
-**PostgreSQL** is a **powerful, open-source relational database** with advanced features like **transactions, triggers, and stored procedures**. Ada can interact with PostgreSQL using the [**PostgreSQL-Ada**](https://github.com/Componolit/PostgreSQL-Ada) library or the lower-level [**libpq Ada binding**](https://github.com/AdaCore/ada-libpq).
+**PostgreSQL** is a **powerful, open-source relational database** with advanced features like **transactions, triggers, and stored procedures**. Ada can interact with PostgreSQL using the PostgreSQL backend of **GNATCOLL.SQL** (a binding to libpq), with the same API as for SQLite.
 
 ---
 
-### **A. Installing PostgreSQL-Ada**
+### **A. Installing GNATCOLL PostgreSQL**
 
-Use **Alire** to install PostgreSQL-Ada:
+Use **Alire** to add the PostgreSQL backend of GNATCOLL:
 
 ```bash
-alr with postgres-ada
+alr with gnatcoll_postgres
 ```
 
 ---
@@ -194,22 +182,24 @@ alr with postgres-ada
 ### **B. Connecting to PostgreSQL**
 
 ```ada
-with PostgreSQL;
+with GNATCOLL.SQL.Exec;     use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Postgres;
 
 procedure Connect_PostgreSQL is
-   DB : PostgreSQL.Database;
+   -- Describe the connection
+   Descr : constant Database_Description :=
+     GNATCOLL.SQL.Postgres.Setup (
+        Database => "mydatabase",
+        User     => "myuser",
+        Host     => "localhost",
+        Password => "mypassword",
+        Port     => 5432);
+   DB : Database_Connection := Descr.Build_Connection;
 begin
-   -- Connect to the database
-   DB.Connect (
-      Host     => "localhost",
-      Port     => 5432,
-      User     => "myuser",
-      Password => "mypassword",
-      Database => "mydatabase"
-   );
+   -- The connection is opened lazily, on the first query
 
    -- Close the connection when done
-   DB.Disconnect;
+   Free (DB);  -- closes the connection
 end Connect_PostgreSQL;
 ```
 
@@ -218,31 +208,33 @@ end Connect_PostgreSQL;
 ### **C. Executing Queries**
 
 ```ada
-with PostgreSQL;
+with GNATCOLL.SQL.Exec;     use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Postgres;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Execute_PostgreSQL_Query is
-   DB     : PostgreSQL.Database;
-   Result : PostgreSQL.Result;
+   DB : Database_Connection :=
+     GNATCOLL.SQL.Postgres.Setup (Database => "mydatabase", User => "myuser",
+                                  Host => "localhost", Password => "mypassword").Build_Connection;
+   R  : Forward_Cursor;
 begin
-   DB.Connect (Host => "localhost", User => "myuser", Password => "mypassword", Database => "mydatabase");
-
    -- Create a table
-   Result := DB.Query ("CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, name TEXT, age INTEGER)");
+   Execute (DB, "CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, name TEXT, age INTEGER)");
 
    -- Insert data
-   Result := DB.Query ("INSERT INTO users (name, age) VALUES ('Alice', 30)");
+   Execute (DB, "INSERT INTO users (name, age) VALUES ('Alice', 30)");
+   Commit (DB);
 
    -- Select data
-   Result := DB.Query ("SELECT * FROM users");
-   while Result.Has_Next loop
-      Result.Next;
-      Put_Line ("ID: " & Integer'Image (Result.Value_Int (0)) & 
-               ", Name: " & Result.Value_Text (1) & 
-               ", Age: " & Integer'Image (Result.Value_Int (2)));
+   R.Fetch (DB, "SELECT id, name, age FROM users");
+   while R.Has_Row loop
+      Put_Line ("ID: " & Integer'Image (R.Integer_Value (0)) &
+               ", Name: " & R.Value (1) &
+               ", Age: " & Integer'Image (R.Integer_Value (2)));
+      R.Next;
    end loop;
 
-   DB.Disconnect;
+   Free (DB);  -- closes the connection
 end Execute_PostgreSQL_Query;
 ```
 
@@ -251,32 +243,35 @@ end Execute_PostgreSQL_Query;
 ### **D. Using Prepared Statements**
 
 ```ada
-with PostgreSQL;
+with GNATCOLL.SQL.Exec;     use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Postgres;
+with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Prepared_Statements_PostgreSQL is
-   DB     : PostgreSQL.Database;
-   Result : PostgreSQL.Result;
-   Query  : PostgreSQL.Query;
-begin
-   DB.Connect (Host => "localhost", User => "myuser", Password => "mypassword", Database => "mydatabase");
+   DB : Database_Connection :=
+     GNATCOLL.SQL.Postgres.Setup (Database => "mydatabase", User => "myuser",
+                                  Host => "localhost", Password => "mypassword").Build_Connection;
 
+   -- PostgreSQL uses $1, $2... as placeholders in raw SQL strings
+   Insert_User : constant Prepared_Statement :=
+     Prepare ("INSERT INTO users (name, age) VALUES ($1, $2)", On_Server => True);
+   Older_Than  : constant Prepared_Statement :=
+     Prepare ("SELECT id, name FROM users WHERE age > $1", On_Server => True);
+   R : Forward_Cursor;
+begin
    -- Insert with parameters
-   Query := DB.Prepare ("INSERT INTO users (name, age) VALUES ($1, $2)");
-   Query.Bind (1, "Bob");
-   Query.Bind (2, 25);
-   Result := Query.Execute;
+   Execute (DB, Insert_User, Params => (1 => +"Bob", 2 => +25));
+   Commit (DB);
 
    -- Select with parameters
-   Query := DB.Prepare ("SELECT * FROM users WHERE age > $1");
-   Query.Bind (1, 30);
-   Result := Query.Execute;
-   while Result.Has_Next loop
-      Result.Next;
-      Put_Line ("ID: " & Integer'Image (Result.Value_Int (0)) & 
-               ", Name: " & Result.Value_Text (1));
+   R.Fetch (DB, Older_Than, Params => (1 => +30));
+   while R.Has_Row loop
+      Put_Line ("ID: " & Integer'Image (R.Integer_Value (0)) &
+               ", Name: " & R.Value (1));
+      R.Next;
    end loop;
 
-   DB.Disconnect;
+   Free (DB);  -- closes the connection
 end Prepared_Statements_PostgreSQL;
 ```
 
@@ -284,18 +279,16 @@ end Prepared_Statements_PostgreSQL;
 
 ## **4. MySQL with Ada**
 
-**MySQL** is a popular **open-source relational database**. Ada can interact with MySQL using the [**MySQL-Ada**](https://github.com/BlakeMcBride/MySQL-Ada) library.
+**MySQL** is a popular **open-source relational database**. Ada can interact with MySQL (and MariaDB) using **Ada Database Objects** ([ADO](https://github.com/stcarrez/ada-ado)).
 
 ---
 
-### **A. Installing MySQL-Ada**
+### **A. Installing ADO for MySQL**
 
-Clone the repository and build it manually:
+Use **Alire** to add ADO with its MySQL driver:
 
 ```bash
-git clone https://github.com/BlakeMcBride/MySQL-Ada.git
-cd MySQL-Ada
-make
+alr with ado_mysql
 ```
 
 ---
@@ -303,21 +296,23 @@ make
 ### **B. Connecting to MySQL**
 
 ```ada
-with MySQL;
+with ADO.Mysql;
+with ADO.Sessions;
+with ADO.Sessions.Factory;
 
 procedure Connect_MySQL is
-   DB : MySQL.Database;
+   Factory : ADO.Sessions.Factory.Session_Factory;
 begin
-   -- Connect to the database
-   DB.Connect (
-      Host     => "localhost",
-      User     => "myuser",
-      Password => "mypassword",
-      Database => "mydatabase"
-   );
+   ADO.Mysql.Initialize;  -- register the MySQL driver
 
-   -- Close the connection when done
-   DB.Disconnect;
+   -- Connection parameters are given as a URI
+   Factory.Create ("mysql://localhost:3306/mydatabase?user=myuser&password=mypassword");
+
+   declare
+      DB : constant ADO.Sessions.Master_Session := Factory.Get_Master_Session;
+   begin
+      null;  -- use DB here; the connection is released when DB goes out of scope
+   end;
 end Connect_MySQL;
 ```
 
@@ -326,31 +321,44 @@ end Connect_MySQL;
 ### **C. Executing Queries**
 
 ```ada
-with MySQL;
 with Ada.Text_IO; use Ada.Text_IO;
+with ADO.Mysql;
+with ADO.Sessions;
+with ADO.Sessions.Factory;
+with ADO.Statements;
 
 procedure Execute_MySQL_Query is
-   DB     : MySQL.Database;
-   Result : MySQL.Result;
+   Factory : ADO.Sessions.Factory.Session_Factory;
 begin
-   DB.Connect (Host => "localhost", User => "myuser", Password => "mypassword", Database => "mydatabase");
+   ADO.Mysql.Initialize;  -- register the MySQL driver
+   Factory.Create ("mysql://localhost:3306/mydatabase?user=myuser&password=mypassword");
 
-   -- Create a table
-   Result := DB.Query ("CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(50), age INT)");
+   declare
+      DB : ADO.Sessions.Master_Session := Factory.Get_Master_Session;
+   begin
+      DB.Begin_Transaction;
 
-   -- Insert data
-   Result := DB.Query ("INSERT INTO users (name, age) VALUES ('Alice', 30)");
+      -- Create a table
+      DB.Execute ("CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(50), age INT)");
 
-   -- Select data
-   Result := DB.Query ("SELECT * FROM users");
-   while Result.Has_Next loop
-      Result.Next;
-      Put_Line ("ID: " & Integer'Image (Result.Value_Int (0)) & 
-               ", Name: " & Result.Value_Text (1) & 
-               ", Age: " & Integer'Image (Result.Value_Int (2)));
-   end loop;
+      -- Insert data
+      DB.Execute ("INSERT INTO users (name, age) VALUES ('Alice', 30)");
+      DB.Commit;
 
-   DB.Disconnect;
+      -- Select data
+      declare
+         Stmt : ADO.Statements.Query_Statement :=
+           DB.Create_Statement ("SELECT id, name, age FROM users");
+      begin
+         Stmt.Execute;
+         while Stmt.Has_Elements loop
+            Put_Line ("ID: " & Integer'Image (Stmt.Get_Integer (0)) &
+                     ", Name: " & Stmt.Get_String (1) &
+                     ", Age: " & Integer'Image (Stmt.Get_Integer (2)));
+            Stmt.Next;
+         end loop;
+      end;
+   end;
 end Execute_MySQL_Query;
 ```
 
@@ -358,18 +366,16 @@ end Execute_MySQL_Query;
 
 ## **5. Oracle with Ada**
 
-**Oracle Database** is a **high-performance, enterprise-grade** relational database. Ada can interact with Oracle using the [**Ada Oracle Binding**](https://github.com/SimonWright/oracle-ada).
+**Oracle Database** is a **high-performance, enterprise-grade** relational database. Ada can interact with Oracle using the Oracle driver of **Matreshka**'s SQL library ([reznikmm/matreshka](https://github.com/reznikmm/matreshka)).
 
 ---
 
-### **A. Installing Oracle-Ada**
+### **A. Installing Matreshka SQL for Oracle**
 
-Clone the repository and build it manually:
+Use **Alire** to add Matreshka's Oracle driver:
 
 ```bash
-git clone https://github.com/SimonWright/oracle-ada.git
-cd oracle-ada
-make
+alr with matreshka_sql_oracle   # needs the Oracle client library (OCI) installed
 ```
 
 ---
@@ -377,20 +383,30 @@ make
 ### **B. Connecting to Oracle**
 
 ```ada
-with Oracle;
+with League.Strings;
+with SQL.Databases;
+with SQL.Options;
+with Matreshka.Internals.SQL_Drivers.Oracle.Factory;  -- registers the "ORACLE" driver
 
 procedure Connect_Oracle is
-   DB : Oracle.Database;
-begin
-   -- Connect to the database
-   DB.Connect (
-      User     => "myuser",
-      Password => "mypassword",
-      Database => "//localhost:1521/orcl"
-   );
+   function "+" (Item : Wide_Wide_String) return League.Strings.Universal_String
+     renames League.Strings.To_Universal_String;
 
-   -- Close the connection when done
-   DB.Disconnect;
+   Options : SQL.Options.SQL_Options;
+begin
+   Options.Set (+"user", +"myuser");
+   Options.Set (+"password", +"mypassword");
+   Options.Set (+"database", +"//localhost:1521/orcl");
+
+   declare
+      DB : SQL.Databases.SQL_Database := SQL.Databases.Create (+"ORACLE", Options);
+   begin
+      -- Connect to the database
+      DB.Open;
+
+      -- Close the connection when done
+      DB.Close;
+   end;
 end Connect_Oracle;
 ```
 
@@ -399,31 +415,54 @@ end Connect_Oracle;
 ### **C. Executing Queries**
 
 ```ada
-with Oracle;
-with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Wide_Wide_Text_IO; use Ada.Wide_Wide_Text_IO;
+with League.Holders;
+with League.Holders.Integers;
+with League.Strings;
+with SQL.Databases;
+with SQL.Options;
+with SQL.Queries;
+with Matreshka.Internals.SQL_Drivers.Oracle.Factory;
 
 procedure Execute_Oracle_Query is
-   DB     : Oracle.Database;
-   Result : Oracle.Result;
+   function "+" (Item : Wide_Wide_String) return League.Strings.Universal_String
+     renames League.Strings.To_Universal_String;
+
+   Options : SQL.Options.SQL_Options;
 begin
-   DB.Connect (User => "myuser", Password => "mypassword", Database => "//localhost:1521/orcl");
+   Options.Set (+"user", +"myuser");
+   Options.Set (+"password", +"mypassword");
+   Options.Set (+"database", +"//localhost:1521/orcl");
 
-   -- Create a table
-   Result := DB.Execute ("CREATE TABLE users (id NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name VARCHAR2(50), age NUMBER)");
+   declare
+      DB : SQL.Databases.SQL_Database := SQL.Databases.Create (+"ORACLE", Options);
+   begin
+      DB.Open;
 
-   -- Insert data
-   Result := DB.Execute ("INSERT INTO users (name, age) VALUES ('Alice', 30)");
+      declare
+         Q : SQL.Queries.SQL_Query := DB.Query;
+      begin
+         -- Create a table
+         Q.Prepare (+"CREATE TABLE users (id NUMBER(10) GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name VARCHAR2(50), age NUMBER(3))");
+         Q.Execute;
 
-   -- Select data
-   Result := DB.Query ("SELECT * FROM users");
-   while Result.Has_Next loop
-      Result.Next;
-      Put_Line ("ID: " & Integer'Image (Result.Value_Int (1)) & 
-               ", Name: " & Result.Value_Text (2) & 
-               ", Age: " & Integer'Image (Result.Value_Int (3)));
-   end loop;
+         -- Insert data
+         Q.Prepare (+"INSERT INTO users (name, age) VALUES ('Alice', 30)");
+         Q.Execute;
+         DB.Commit;
 
-   DB.Disconnect;
+         -- Select data (column indexes start at 1)
+         Q.Prepare (+"SELECT id, name, age FROM users");
+         Q.Execute;
+         while Q.Next loop
+            Put_Line ("ID: " & Integer'Wide_Wide_Image (League.Holders.Integers.Element (Q.Value (1))) &
+                     ", Name: " & League.Holders.Element (Q.Value (2)).To_Wide_Wide_String &
+                     ", Age: " & Integer'Wide_Wide_Image (League.Holders.Integers.Element (Q.Value (3))));
+         end loop;
+      end;
+
+      DB.Close;
+   end;
 end Execute_Oracle_Query;
 ```
 
@@ -431,18 +470,16 @@ end Execute_Oracle_Query;
 
 ## **6. ODBC with Ada**
 
-**ODBC (Open Database Connectivity)** is a **standard API** for accessing database management systems (DBMS). Ada can interact with ODBC using the [**Ada ODBC Binding**](https://github.com/SimonWright/odbc-ada).
+**ODBC (Open Database Connectivity)** is a **standard API** for accessing database management systems (DBMS). No ODBC binding is published in the Alire index, but ODBC is a plain C API, so Ada can call it directly through `Interfaces.C` (see [Interfacing Ada with C/C++](Interfacing-Ada-with-C-C--)).
 
 ---
 
-### **A. Installing ODBC-Ada**
+### **A. Installing an ODBC Driver Manager**
 
-Clone the repository and build it manually:
+Install unixODBC (plus the ODBC driver for your database):
 
 ```bash
-git clone https://github.com/SimonWright/odbc-ada.git
-cd odbc-ada
-make
+sudo apt install unixodbc-dev    # Debian/Ubuntu: ODBC driver manager and headers
 ```
 
 ---
@@ -450,16 +487,78 @@ make
 ### **B. Connecting to a Database via ODBC**
 
 ```ada
-with ODBC;
+-- No ODBC binding is published in the Alire index, but a thin binding
+-- to the ODBC C API (unixODBC on Linux, odbc32 on Windows) is short:
+with Interfaces.C; use Interfaces.C;
+with System;
+
+package ODBC_Thin is
+   pragma Linker_Options ("-lodbc");
+
+   subtype SQLHANDLE is System.Address;
+   subtype SQLRETURN is short;
+
+   SQL_HANDLE_ENV        : constant short := 1;
+   SQL_HANDLE_DBC        : constant short := 2;
+   SQL_HANDLE_STMT       : constant short := 3;
+   SQL_ATTR_ODBC_VERSION : constant int   := 200;
+   SQL_NTS               : constant       := -3;  -- "null-terminated string"
+   SQL_C_CHAR            : constant short := 1;
+   SQL_C_SLONG           : constant short := -16;
+
+   function SQLAllocHandle (Handle_Type : short; Input : SQLHANDLE;
+                            Output : out SQLHANDLE) return SQLRETURN
+     with Import, Convention => C, External_Name => "SQLAllocHandle";
+   function SQLSetEnvAttr (Env : SQLHANDLE; Attribute : int;
+                           Value : System.Address; Length : int) return SQLRETURN
+     with Import, Convention => C, External_Name => "SQLSetEnvAttr";
+   function SQLConnect (Dbc : SQLHANDLE;
+                        DSN  : char_array; DSN_Len  : short;
+                        User : char_array; User_Len : short;
+                        Pwd  : char_array; Pwd_Len  : short) return SQLRETURN
+     with Import, Convention => C, External_Name => "SQLConnect";
+   function SQLExecDirect (Stmt : SQLHANDLE; Text : char_array;
+                           Length : int) return SQLRETURN
+     with Import, Convention => C, External_Name => "SQLExecDirect";
+   function SQLFetch (Stmt : SQLHANDLE) return SQLRETURN
+     with Import, Convention => C, External_Name => "SQLFetch";
+   function SQLGetData (Stmt : SQLHANDLE; Column : unsigned_short;
+                        Target_Type : short; Target : System.Address;
+                        Buffer_Length : long; Indicator : out long) return SQLRETURN
+     with Import, Convention => C, External_Name => "SQLGetData";
+   function SQLDisconnect (Dbc : SQLHANDLE) return SQLRETURN
+     with Import, Convention => C, External_Name => "SQLDisconnect";
+   function SQLFreeHandle (Handle_Type : short; Handle : SQLHANDLE) return SQLRETURN
+     with Import, Convention => C, External_Name => "SQLFreeHandle";
+
+   function Succeeded (R : SQLRETURN) return Boolean is (R in 0 | 1);
+   -- SQL_SUCCESS or SQL_SUCCESS_WITH_INFO
+end ODBC_Thin;
+
+with ODBC_Thin; use ODBC_Thin;
+with Interfaces.C; use Interfaces.C;
+with System.Storage_Elements;
 
 procedure Connect_ODBC is
-   DB : ODBC.Database;
+   Env, Dbc : SQLHANDLE;
+   R        : SQLRETURN;
 begin
+   R := SQLAllocHandle (SQL_HANDLE_ENV, System.Null_Address, Env);
+   R := SQLSetEnvAttr (Env, SQL_ATTR_ODBC_VERSION,
+                       System.Storage_Elements.To_Address (3), 0);  -- ODBC 3
+   R := SQLAllocHandle (SQL_HANDLE_DBC, Env, Dbc);
+
    -- Connect to the database using a DSN (Data Source Name)
-   DB.Connect ("my_dsn", "myuser", "mypassword");
+   R := SQLConnect (Dbc, To_C ("my_dsn"), SQL_NTS, To_C ("myuser"), SQL_NTS,
+                    To_C ("mypassword"), SQL_NTS);
+   if not Succeeded (R) then
+      raise Program_Error with "ODBC connection failed";
+   end if;
 
    -- Close the connection when done
-   DB.Disconnect;
+   R := SQLDisconnect (Dbc);
+   R := SQLFreeHandle (SQL_HANDLE_DBC, Dbc);
+   R := SQLFreeHandle (SQL_HANDLE_ENV, Env);
 end Connect_ODBC;
 ```
 
@@ -468,31 +567,55 @@ end Connect_ODBC;
 ### **C. Executing Queries via ODBC**
 
 ```ada
-with ODBC;
+with ODBC_Thin; use ODBC_Thin;  -- the thin binding from above
+with Interfaces.C; use Interfaces.C;
+with System.Storage_Elements;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Execute_ODBC_Query is
-   DB     : ODBC.Database;
-   Result : ODBC.Result;
+   Env, Dbc, Stmt : SQLHANDLE;
+   R              : SQLRETURN;
+
+   procedure Exec (SQL : String) is
+   begin
+      R := SQLExecDirect (Stmt, To_C (SQL), SQL_NTS);
+   end Exec;
 begin
-   DB.Connect ("my_dsn", "myuser", "mypassword");
+   R := SQLAllocHandle (SQL_HANDLE_ENV, System.Null_Address, Env);
+   R := SQLSetEnvAttr (Env, SQL_ATTR_ODBC_VERSION,
+                       System.Storage_Elements.To_Address (3), 0);
+   R := SQLAllocHandle (SQL_HANDLE_DBC, Env, Dbc);
+   R := SQLConnect (Dbc, To_C ("my_dsn"), SQL_NTS, To_C ("myuser"), SQL_NTS,
+                    To_C ("mypassword"), SQL_NTS);
+   R := SQLAllocHandle (SQL_HANDLE_STMT, Dbc, Stmt);
 
    -- Create a table
-   Result := DB.Execute ("CREATE TABLE users (id INT PRIMARY KEY, name VARCHAR(50), age INT)");
+   Exec ("CREATE TABLE users (id INT PRIMARY KEY, name VARCHAR(50), age INT)");
 
    -- Insert data
-   Result := DB.Execute ("INSERT INTO users (id, name, age) VALUES (1, 'Alice', 30)");
+   Exec ("INSERT INTO users (id, name, age) VALUES (1, 'Alice', 30)");
 
-   -- Select data
-   Result := DB.Query ("SELECT * FROM users");
-   while Result.Has_Next loop
-      Result.Next;
-      Put_Line ("ID: " & Integer'Image (Result.Value_Int (1)) & 
-               ", Name: " & Result.Value_Text (2) & 
-               ", Age: " & Integer'Image (Result.Value_Int (3)));
+   -- Select data (column numbers start at 1)
+   Exec ("SELECT id, name, age FROM users");
+   while Succeeded (SQLFetch (Stmt)) loop
+      declare
+         ID, Age : aliased int;
+         Name    : aliased char_array (1 .. 51);
+         Ind     : long;
+      begin
+         R := SQLGetData (Stmt, 1, SQL_C_SLONG, ID'Address, 0, Ind);
+         R := SQLGetData (Stmt, 2, SQL_C_CHAR, Name'Address, Name'Length, Ind);
+         R := SQLGetData (Stmt, 3, SQL_C_SLONG, Age'Address, 0, Ind);
+         Put_Line ("ID: " & int'Image (ID) &
+                  ", Name: " & To_Ada (Name) &
+                  ", Age: " & int'Image (Age));
+      end;
    end loop;
 
-   DB.Disconnect;
+   R := SQLFreeHandle (SQL_HANDLE_STMT, Stmt);
+   R := SQLDisconnect (Dbc);
+   R := SQLFreeHandle (SQL_HANDLE_DBC, Dbc);
+   R := SQLFreeHandle (SQL_HANDLE_ENV, Env);
 end Execute_ODBC_Query;
 ```
 
@@ -500,43 +623,45 @@ end Execute_ODBC_Query;
 
 ## **7. ORM (Object-Relational Mapping) in Ada**
 
-ORM (Object-Relational Mapping) libraries **map database tables to Ada objects**, simplifying database interactions. The [**Matreshka**](https://github.com/isp-ras/matreshka) framework provides **ORM support** for Ada.
+ORM (Object-Relational Mapping) libraries **map database tables to Ada objects**, simplifying database interactions. **Ada Database Objects** ([ADO](https://github.com/stcarrez/ada-ado)) provides **ORM support** for Ada: you describe the tables in an XML/YAML/UML model and the **Dynamo** generator produces the Ada types.
 
 ---
 
-### **A. Installing Matreshka**
+### **A. Installing ADO**
 
-Use **Alire** to install Matreshka:
+Use **Alire** to install ADO:
 
 ```bash
-alr with matreshka
+alr with ado_sqlite   # or ado_mysql / ado_postgresql
+# The Dynamo code generator is installed separately
 ```
 
 ---
 
 ### **B. Defining a Model**
 
-```ada
-with Matreshka.Ini;
-with Matreshka.SQL.Postgres;
-
-procedure ORM_Example is
-   -- Define a model for the 'users' table
-   type User_Record is new Matreshka.SQL.Postgres.Record_Type with record
-      ID      : Matreshka.SQL.Postgres.Integer_Field ("id");
-      Name    : Matreshka.SQL.Postgres.String_Field ("name");
-      Age     : Matreshka.SQL.Postgres.Integer_Field ("age");
-   end record;
-
-   -- Register the model
-   User_Model : Matreshka.SQL.Postgres.Model;
-begin
-   Matreshka.Ini.Initialize;
-   User_Model.Set_Table ("users");
-   User_Model.Register_Field (User_Model.ID'Access);
-   User_Model.Register_Field (User_Model.Name'Access);
-   User_Model.Register_Field (User_Model.Age'Access);
-end ORM_Example;
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- db/user.hbm.xml: mapping for the 'user' table.
+     Dynamo generates the Ada package Samples.User.Model from it. -->
+<hibernate-mapping default-cascade="none">
+    <class name="Samples.User.Model.User" table="user">
+        <id name="id" type="ADO.Identifier" unsaved-value="0">
+            <column name="id" not-null="true" unique="true" sql-type="BIGINT"/>
+            <generator class="sequence"/>
+        </id>
+        <version name="version" type="int" column="object_version" not-null="true"/>
+        <property name="name" type="String">
+            <column name="name" not-null="true" sql-type="VARCHAR(256)"/>
+        </property>
+        <property name="email" type="String">
+            <column name="email" not-null="true" unique="true" sql-type="VARCHAR(256)"/>
+        </property>
+        <property name="status" type="Integer">
+            <column name="status" not-null="true" sql-type="Integer"/>
+        </property>
+    </class>
+</hibernate-mapping>
 ```
 
 ---
@@ -544,25 +669,41 @@ end ORM_Example;
 ### **C. Querying with ORM**
 
 ```ada
-with Matreshka.SQL.Postgres;
+with Ada.Text_IO; use Ada.Text_IO;
+with ADO;
+with ADO.SQL;
+with ADO.Sessions;
+with ADO.Sessions.Factory;
+with ADO.Sqlite;
+with Samples.User.Model;  -- generated by Dynamo from the mapping above
 
 procedure ORM_Query_Example is
-   -- Assume User_Model is defined as above
-   User_Model : Matreshka.SQL.Postgres.Model;
-   Users      : Matreshka.SQL.Postgres.Record_List;
+   use Samples.User.Model;
+   Factory : ADO.Sessions.Factory.Session_Factory;
 begin
-   -- Query all users
-   Users := User_Model.All;
+   ADO.Sqlite.Initialize;  -- register the SQLite driver
+   Factory.Create ("sqlite:my_database.db");
 
-   -- Iterate over the results
-   for User of Users loop
-      Put_Line ("ID: " & Integer'Image (User.ID.Value) & 
-               ", Name: " & User.Name.Value & 
-               ", Age: " & Integer'Image (User.Age.Value));
-   end loop;
+   declare
+      DB    : ADO.Sessions.Session := Factory.Get_Session;
+      Users : User_Vector;
+      Query : ADO.SQL.Query;
+   begin
+      -- Query all users
+      List (Users, DB, Query);
 
-   -- Query users older than 30
-   Users := User_Model.Filter ("age > 30");
+      -- Iterate over the results
+      for User of Users loop
+         Put_Line ("ID: " & ADO.Identifier'Image (User.Get_Id) &
+                  ", Name: " & String'(User.Get_Name) &
+                  ", Email: " & String'(User.Get_Email));
+      end loop;
+
+      -- Query users with a filter
+      Query.Set_Filter ("status = :status");
+      Query.Bind_Param ("status", Integer'(1));
+      List (Users, DB, Query);
+   end;
 end ORM_Query_Example;
 ```
 
@@ -570,53 +711,31 @@ end ORM_Query_Example;
 
 ## **8. Connection Pooling**
 
-**Connection pooling** improves performance by **reusing database connections** instead of creating and closing them for every query. Below is an example of a **simple connection pool** for SQLite:
+**Connection pooling** improves performance by **reusing database connections** instead of creating and closing them for every query. GNATCOLL provides a ready-made pool in `GNATCOLL.SQL.Sessions`:
 
 ```ada
-with SQLite;
-with Ada.Containers.Doubly_Linked_Lists;
+with GNATCOLL.SQL.Exec;     use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sessions; use GNATCOLL.SQL.Sessions;
+with GNATCOLL.SQL.Sqlite;
 
-package Connection_Pool is
-   type Connection is access SQLite.Database;
-   package Connection_Lists is new Ada.Containers.Doubly_Linked_Lists (Connection);
-   use Connection_Lists;
+procedure Connection_Pool_Example is
+begin
+   -- GNATCOLL.SQL.Sessions provides a ready-made pool:
+   -- at most 10 connections are kept open and reused
+   GNATCOLL.SQL.Sessions.Setup
+     (Descr        => GNATCOLL.SQL.Sqlite.Setup ("my_database.db"),
+      Max_Sessions => 10);
 
-   Pool : List;
-   Max_Pool_Size : constant := 10;
-
-   -- Get a connection from the pool
-   function Get_Connection (Database_Name : String) return Connection;
-
-   -- Return a connection to the pool
-   procedure Return_Connection (Conn : Connection);
-end Connection_Pool;
-
-package body Connection_Pool is
-   -- Get a connection from the pool
-   function Get_Connection (Database_Name : String) return Connection is
-      Conn : Connection;
+   declare
+      -- Take a connection from the pool ...
+      Session : constant Session_Type := Get_New_Session;
    begin
-      if Pool.Length > 0 then
-         Conn := Pool.First_Element;
-         Pool.Delete_First;
-      else
-         Conn := new SQLite.Database;
-         Conn.Open (Database_Name);
-      end if;
-      return Conn;
-   end Get_Connection;
+      Execute (Session.DB, "INSERT INTO users (name, age) VALUES ('Eve', 28)");
+      Commit (Session.DB);
+   end;  -- ... it goes back to the pool when Session goes out of scope
 
-   -- Return a connection to the pool
-   procedure Return_Connection (Conn : Connection) is
-   begin
-      if Pool.Length < Max_Pool_Size then
-         Pool.Prepend (Conn);
-      else
-         Conn.Close;
-         Free (Conn);
-      end if;
-   end Return_Connection;
-end Connection_Pool;
+   GNATCOLL.SQL.Sessions.Free;  -- close all pooled connections
+end Connection_Pool_Example;
 ```
 
 ---
@@ -628,31 +747,29 @@ end Connection_Pool;
 Transactions ensure **atomicity, consistency, isolation, and durability (ACID)** for database operations. Below is an example of using transactions with **SQLite**:
 
 ```ada
-with SQLite;
+with GNATCOLL.SQL.Exec;   use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sqlite;
 
 procedure Transaction_Example is
-   DB : SQLite.Database;
+   DB : Database_Connection :=
+     GNATCOLL.SQL.Sqlite.Setup ("my_database.db").Build_Connection;
+   Started : Boolean;
 begin
-   DB.Open ("my_database.db");
-
    -- Start a transaction
-   DB.Execute ("BEGIN TRANSACTION");
+   Started := Start_Transaction (DB);
 
-   begin
-      -- Insert data
-      DB.Execute ("INSERT INTO users (name, age) VALUES ('Alice', 30)");
-      DB.Execute ("INSERT INTO users (name, age) VALUES ('Bob', 25)");
+   -- Insert data
+   Execute (DB, "INSERT INTO users (name, age) VALUES ('Alice', 30)");
+   Execute (DB, "INSERT INTO users (name, age) VALUES ('Bob', 25)");
 
-      -- Commit the transaction
-      DB.Execute ("COMMIT");
-   exception
-      when others =>
-         -- Rollback on error
-         DB.Execute ("ROLLBACK");
-         raise;
-   end;
+   -- Commit if all statements succeeded, otherwise roll back
+   if Success (DB) then
+      Commit (DB);
+   else
+      Rollback (DB);
+   end if;
 
-   DB.Close;
+   Free (DB);  -- closes the connection
 end Transaction_Example;
 ```
 
@@ -660,30 +777,27 @@ end Transaction_Example;
 
 ### **B. Error Handling**
 
-Handle database errors gracefully using **exceptions**:
+GNATCOLL does **not** raise exceptions for SQL errors; check `Success` and read `Last_Error_Message` instead:
 
 ```ada
-with SQLite;
+with GNATCOLL.SQL.Exec;   use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sqlite;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Error_Handling_Example is
-   DB     : SQLite.Database;
-   Query  : SQLite.Query;
-   Result : SQLite.Result_Set;
+   DB : Database_Connection :=
+     GNATCOLL.SQL.Sqlite.Setup ("my_database.db").Build_Connection;
+   R  : Forward_Cursor;
 begin
-   DB.Open ("my_database.db");
+   R.Fetch (DB, "SELECT * FROM nonexistent_table");
 
-   begin
-      Query := DB.Prepare ("SELECT * FROM nonexistent_table");
-      Result := Query.Execute;
-   exception
-      when SQLite.Error =>
-         Put_Line ("SQLite error: " & SQLite.Get_Error_Message (DB));
-      when others =>
-         Put_Line ("Unknown error.");
-   end;
+   -- GNATCOLL reports SQL errors through the connection, not by raising
+   if not Success (DB) then
+      Put_Line ("SQLite error: " & Last_Error_Message (DB));
+      Rollback (DB);
+   end if;
 
-   DB.Close;
+   Free (DB);  -- closes the connection
 end Error_Handling_Example;
 ```
 
@@ -694,9 +808,9 @@ end Error_Handling_Example;
 1. **Use Prepared Statements**: Prevents **SQL injection** and improves performance by reusing query plans.
 2. **Manage Connections Efficiently**: Use **connection pooling** to avoid the overhead of opening/closing connections repeatedly.
 3. **Use Transactions**: Ensure **data integrity** by grouping related operations into transactions.
-4. **Handle Exceptions**: Always handle **database errors** gracefully to avoid crashes.
+4. **Handle Errors**: Always check for **database errors** (status results or exceptions, depending on the library) to avoid silent failures.
 5. **Close Resources**: Always **close database connections, queries, and result sets** to free resources.
-6. **Use ORM for Complex Applications**: ORM libraries like **Matreshka** can simplify database interactions for large applications.
+6. **Use ORM for Complex Applications**: ORM libraries like **ADO** can simplify database interactions for large applications.
 7. **Validate Inputs**: Sanitize and validate **user inputs** before using them in queries.
 8. **Use Parameterized Queries**: Avoid **string concatenation** for queries to prevent SQL injection.
 9. **Optimize Queries**: Use **indexes**, **query planning**, and **batch operations** to improve performance.
@@ -706,7 +820,7 @@ end Error_Handling_Example;
 
 ## **11. Example: Complete Todo Application with SQLite**
 
-Below is a **complete example** of a **Todo application** using **SQLite and Ada-SQLite**:
+Below is a **complete example** of a **Todo application** using **SQLite and GNATCOLL.SQL**:
 
 ### **A. Project Structure**
 
@@ -729,7 +843,7 @@ version = "0.1.0-dev"
 authors = ["Your Name"]
 
 [[depends-on]]
-sqlite-ada = "~1.0"
+gnatcoll_sqlite = "*"
 ```
 
 ---
@@ -737,11 +851,13 @@ sqlite-ada = "~1.0"
 ### **C. `src/todo.ads` (Todo Type Definition)**
 
 ```ada
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+
 package Todo is
    type Todo_Item is record
       ID          : Integer;
-      Title       : String(1..100);
-      Description : String(1..500);
+      Title       : Unbounded_String;
+      Description : Unbounded_String;
       Completed   : Boolean;
    end record;
 
@@ -759,71 +875,67 @@ end Todo;
 ### **D. `src/todo.adb` (Todo Implementation)**
 
 ```ada
-with SQLite;
+with GNATCOLL.SQL.Exec;   use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Sqlite;
 with Ada.Text_IO; use Ada.Text_IO;
 
 package body Todo is
-   DB : SQLite.Database;
+   DB : Database_Connection;
 
    -- Initialize the database
    procedure Initialize_Database is
    begin
-      DB.Open ("todo.db");
-      DB.Execute ("CREATE TABLE IF NOT EXISTS todos (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    title TEXT NOT NULL,
-                    description TEXT,
-                    completed BOOLEAN DEFAULT FALSE)");
+      DB := GNATCOLL.SQL.Sqlite.Setup ("todo.db").Build_Connection;
+      Execute (DB, "CREATE TABLE IF NOT EXISTS todos ("
+                 & " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                 & " title TEXT NOT NULL,"
+                 & " description TEXT,"
+                 & " completed BOOLEAN DEFAULT FALSE)");
+      Commit (DB);
    end Initialize_Database;
 
    -- Add a todo item
    procedure Add_Todo (Item : Todo_Item) is
-      Query : SQLite.Query;
    begin
-      Query := DB.Prepare ("INSERT INTO todos (title, description, completed) VALUES (?, ?, ?)");
-      Query.Bind (1, Item.Title);
-      Query.Bind (2, Item.Description);
-      Query.Bind (3, Item.Completed);
-      Query.Execute;
+      Execute (DB, "INSERT INTO todos (title, description, completed) VALUES (?, ?, ?)",
+               Params => (1 => +Item.Title,
+                          2 => +Item.Description,
+                          3 => +Item.Completed));
+      Commit (DB);
    end Add_Todo;
 
    -- Get all todos
    procedure Get_Todos is
-      Query   : SQLite.Query;
-      Result  : SQLite.Result_Set;
+      R : Forward_Cursor;
    begin
-      Query := DB.Prepare ("SELECT * FROM todos");
-      Result := Query.Execute;
+      R.Fetch (DB, "SELECT id, title, description, completed FROM todos");
 
       Put_Line ("Todo List:");
-      while Result.Has_Next loop
-         Result.Next;
-         Put_Line ("ID: " & Integer'Image (Result.Column_Int (0)) & 
-                  ", Title: " & Result.Column_Text (1) & 
-                  ", Description: " & Result.Column_Text (2) & 
-                  ", Completed: " & Boolean'Image (Result.Column_Bool (3)));
+      while R.Has_Row loop
+         Put_Line ("ID: " & Integer'Image (R.Integer_Value (0)) &
+                  ", Title: " & R.Value (1) &
+                  ", Description: " & R.Value (2) &
+                  ", Completed: " & Boolean'Image (R.Boolean_Value (3)));
+         R.Next;
       end loop;
    end Get_Todos;
 
    -- Update a todo
    procedure Update_Todo (ID : Integer; Item : Todo_Item) is
-      Query : SQLite.Query;
    begin
-      Query := DB.Prepare ("UPDATE todos SET title = ?, description = ?, completed = ? WHERE id = ?");
-      Query.Bind (1, Item.Title);
-      Query.Bind (2, Item.Description);
-      Query.Bind (3, Item.Completed);
-      Query.Bind (4, ID);
-      Query.Execute;
+      Execute (DB, "UPDATE todos SET title = ?, description = ?, completed = ? WHERE id = ?",
+               Params => (1 => +Item.Title,
+                          2 => +Item.Description,
+                          3 => +Item.Completed,
+                          4 => +ID));
+      Commit (DB);
    end Update_Todo;
 
    -- Delete a todo
    procedure Delete_Todo (ID : Integer) is
-      Query : SQLite.Query;
    begin
-      Query := DB.Prepare ("DELETE FROM todos WHERE id = ?");
-      Query.Bind (1, ID);
-      Query.Execute;
+      Execute (DB, "DELETE FROM todos WHERE id = ?", Params => (1 => +ID));
+      Commit (DB);
    end Delete_Todo;
 end Todo;
 ```
@@ -834,20 +946,20 @@ end Todo;
 
 ```ada
 with Todo;
-with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 
 procedure Main is
    Todo1 : Todo.Todo_Item := (
       ID => 1,
-      Title => "Learn Ada",
-      Description => "Study Ada programming language",
+      Title => To_Unbounded_String ("Learn Ada"),
+      Description => To_Unbounded_String ("Study Ada programming language"),
       Completed => False
    );
 
    Todo2 : Todo.Todo_Item := (
       ID => 2,
-      Title => "Build a Todo App",
-      Description => "Create a Todo application with SQLite",
+      Title => To_Unbounded_String ("Build a Todo App"),
+      Description => To_Unbounded_String ("Create a Todo application with SQLite"),
       Completed => False
    );
 begin
@@ -877,49 +989,52 @@ end Main;
 
 ## **12. Example: Todo Application with PostgreSQL**
 
-Below is a **Todo application** using **PostgreSQL and PostgreSQL-Ada**:
+Below is a **Todo application** using **PostgreSQL and GNATCOLL.SQL**:
 
 ### **A. `src/main.adb` (PostgreSQL Version)**
 
 ```ada
-with PostgreSQL;
+with GNATCOLL.SQL.Exec;     use GNATCOLL.SQL.Exec;
+with GNATCOLL.SQL.Postgres;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Main is
-   DB     : PostgreSQL.Database;
-   Result : PostgreSQL.Result;
-begin
    -- Connect to PostgreSQL
-   DB.Connect (Host => "localhost", User => "myuser", Password => "mypassword", Database => "mydatabase");
-
+   DB : Database_Connection :=
+     GNATCOLL.SQL.Postgres.Setup (Database => "mydatabase", User => "myuser",
+                                  Host => "localhost", Password => "mypassword").Build_Connection;
+   R  : Forward_Cursor;
+begin
    -- Create the todos table
-   Result := DB.Query ("CREATE TABLE IF NOT EXISTS todos (
-                        id SERIAL PRIMARY KEY,
-                        title TEXT NOT NULL,
-                        description TEXT,
-                        completed BOOLEAN DEFAULT FALSE)");
+   Execute (DB, "CREATE TABLE IF NOT EXISTS todos ("
+              & " id SERIAL PRIMARY KEY,"
+              & " title TEXT NOT NULL,"
+              & " description TEXT,"
+              & " completed BOOLEAN DEFAULT FALSE)");
 
    -- Insert a todo
-   Result := DB.Query ("INSERT INTO todos (title, description, completed) VALUES ('Learn Ada', 'Study Ada programming language', FALSE)");
+   Execute (DB, "INSERT INTO todos (title, description, completed) VALUES ('Learn Ada', 'Study Ada programming language', FALSE)");
+   Commit (DB);
 
    -- Select all todos
-   Result := DB.Query ("SELECT * FROM todos");
+   R.Fetch (DB, "SELECT id, title, description, completed FROM todos");
    Put_Line ("Todo List:");
-   while Result.Has_Next loop
-      Result.Next;
-      Put_Line ("ID: " & Integer'Image (Result.Value_Int (0)) & 
-               ", Title: " & Result.Value_Text (1) & 
-               ", Description: " & Result.Value_Text (2) & 
-               ", Completed: " & Boolean'Image (Result.Value_Bool (3)));
+   while R.Has_Row loop
+      Put_Line ("ID: " & Integer'Image (R.Integer_Value (0)) &
+               ", Title: " & R.Value (1) &
+               ", Description: " & R.Value (2) &
+               ", Completed: " & Boolean'Image (R.Boolean_Value (3)));
+      R.Next;
    end loop;
 
    -- Update a todo
-   Result := DB.Query ("UPDATE todos SET completed = TRUE WHERE id = 1");
+   Execute (DB, "UPDATE todos SET completed = TRUE WHERE id = 1");
 
    -- Delete a todo
-   Result := DB.Query ("DELETE FROM todos WHERE id = 1");
+   Execute (DB, "DELETE FROM todos WHERE id = 1");
+   Commit (DB);
 
-   DB.Disconnect;
+   Free (DB);  -- closes the connection
 end Main;
 ```
 
@@ -943,19 +1058,17 @@ end Main;
 
 ## **14. Useful Resources**
 
-- [**Ada-SQLite Documentation**](https://github.com/Componolit/Ada-SQLite): Official documentation for Ada-SQLite.
-- [**PostgreSQL-Ada Documentation**](https://github.com/Componolit/PostgreSQL-Ada): Official documentation for PostgreSQL-Ada.
-- [**MySQL-Ada Documentation**](https://github.com/BlakeMcBride/MySQL-Ada): Official documentation for MySQL-Ada.
-- [**Oracle-Ada Documentation**](https://github.com/SimonWright/oracle-ada): Official documentation for Oracle-Ada.
-- [**ODBC-Ada Documentation**](https://github.com/SimonWright/odbc-ada): Official documentation for ODBC-Ada.
-- [**Matreshka Documentation**](https://github.com/isp-ras/matreshka): Official documentation for Matreshka ORM.
+- [**GNATCOLL.SQL (gnatcoll-db)**](https://github.com/AdaCore/gnatcoll-db): SQLite and PostgreSQL access from Ada.
+- [**Ada Database Objects (ADO)**](https://github.com/stcarrez/ada-ado): MySQL/MariaDB, SQLite, PostgreSQL and ORM.
+- [**Matreshka**](https://github.com/reznikmm/matreshka): includes SQL drivers (Oracle, PostgreSQL, MySQL, SQLite, Firebird).
+- [**unixODBC**](https://www.unixodbc.org/): ODBC driver manager for Unix-like systems.
 - [**SQLite Official Documentation**](https://www.sqlite.org/docs.html): SQLite documentation.
 - [**PostgreSQL Official Documentation**](https://www.postgresql.org/docs/): PostgreSQL documentation.
 - [**MySQL Official Documentation**](https://dev.mysql.com/doc/): MySQL documentation.
-- [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide): Contribute or report issues.
+- [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide): Contribute or report issues.
 
 ---
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

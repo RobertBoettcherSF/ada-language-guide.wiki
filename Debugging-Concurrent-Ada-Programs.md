@@ -143,6 +143,7 @@ Logging is a **critical tool** for debugging concurrent programs, especially whe
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Calendar.Formatting; use Ada.Calendar.Formatting;
 
 package Logger is
    procedure Log(Message : String);
@@ -155,18 +156,9 @@ package body Logger is
 
    protected body Log_Protected is
       procedure Safe_Log(Message : String) is
-         Time : Time := Clock;
-         Year, Month, Day, Hour, Minute, Second, Subsecond : Integer;
       begin
-         Split(Time, Year, Month, Day, Hour, Minute, Second, Subsecond);
-         Put_Line("[" & 
-                  Integer'Image(Year) & "-" &
-                  Integer'Image(Month) & "-" &
-                  Integer'Image(Day) & " " &
-                  Integer'Image(Hour) & ":" &
-                  Integer'Image(Minute) & ":" &
-                  Integer'Image(Second) & "." &
-                  Integer'Image(Subsecond) & "] " &
+         -- Image gives "YYYY-MM-DD HH:MM:SS.ss" (UTC by default)
+         Put_Line("[" & Image(Clock, Include_Time_Fraction => True) & "] " &
                   Message);
       end Safe_Log;
    end Log_Protected;
@@ -191,6 +183,7 @@ end Worker;
 
 ```ada
 with Ada.Task_Identification; use Ada.Task_Identification;
+with Ada.Text_IO; use Ada.Text_IO;
 
 package Logger is
    procedure Log(Message : String);
@@ -203,10 +196,9 @@ package body Logger is
 
    protected body Log_Protected is
       procedure Safe_Log(Message : String) is
-         Task_Id : Task_Id := Current_Task;
-         Time : Time := Clock;
+         Id : constant Task_Id := Current_Task;
       begin
-         Put_Line("[" & To_String(Task_Id) & "] " & Message);
+         Put_Line("[" & Image(Id) & "] " & Message);
       end Safe_Log;
    end Log_Protected;
 
@@ -337,22 +329,22 @@ Reproducing bugs in concurrent programs can be challenging due to non-determinis
 - **Randomize Delays**: Add random delays to expose timing-sensitive bugs.
   ```ada
   with Ada.Numerics.Discrete_Random;
-  
+
   package Random_Delays is
      type Delay_Range is range 1..100;
-     package Random_Delay is new Ada.Numerics.Discrete_Random(Delay_Range);
-     Gen : Random_Delay.Generator;
+     package Random_Gen is new Ada.Numerics.Discrete_Random(Delay_Range);
+     Gen : Random_Gen.Generator;
      procedure Random_Delay;
   end Random_Delays;
-  
+
   package body Random_Delays is
      procedure Random_Delay is
-        Delay_Ms : Delay_Range := Random_Delay.Random(Gen);
+        Delay_Ms : constant Delay_Range := Random_Gen.Random(Gen);
      begin
         delay Duration(Delay_Ms) / 1000.0;
      end Random_Delay;
   end Random_Delays;
-  
+
   -- Usage in a task
   Task Worker;
   Task body Worker is
@@ -467,7 +459,7 @@ backtrace
   end select;
   ```
 - **Order Resources**: Always acquire resources (e.g., protected objects) in a consistent order to avoid circular waits.
-- **Use `pragma Lock_Free`**: For protected objects, use `pragma Lock_Free` to ensure they cannot cause deadlocks (requires Ravenscar profile).
+- **Use GNAT's `Lock_Free` aspect**: For protected objects with very simple operations, `with Lock_Free` makes GNAT implement them with atomic instructions instead of locks (GNAT-specific; rejected if the operations are too complex).
 
 ---
 
@@ -553,7 +545,7 @@ Priority inversion occurs when a **low-priority task** holds a resource needed b
 - **Use Priority Ceiling Protocol**: Assign a **ceiling priority** to protected objects to prevent priority inversion.
   ```ada
   protected Shared_Data is
-     pragma Priority_Ceiling(10); -- Ceiling priority
+     pragma Priority(10); -- Ceiling priority (with Locking_Policy (Ceiling_Locking))
      procedure Update;
   end Shared_Data;
   ```
@@ -661,11 +653,14 @@ The buffer is full, and the producer is blocked waiting to add an item. The cons
 Correct the buffer logic to handle full/empty conditions properly:
 
 ```ada
+Buffer_Full, Buffer_Empty : exception;
+type Item_Array is array(1..10) of Integer;
+
 protected Buffer is
    procedure Add(Item : in Integer);
-   function Remove return Integer;
+   procedure Remove(Item : out Integer);  -- a function cannot modify state
 private
-   Items : array(1..10) of Integer;
+   Items : Item_Array;
    Head, Tail : Integer := 1;
    Count : Integer := 0;
 end Buffer;
@@ -681,8 +676,7 @@ protected body Buffer is
       Count := Count + 1;
    end Add;
 
-   function Remove return Integer is
-      Item : Integer;
+   procedure Remove(Item : out Integer) is
    begin
       if Count = 0 then
          raise Buffer_Empty; -- Or wait until an item is available
@@ -690,7 +684,6 @@ protected body Buffer is
       Item := Items(Head);
       Head := (Head mod 10) + 1;
       Count := Count - 1;
-      return Item;
    end Remove;
 end Buffer;
 ```
@@ -756,7 +749,7 @@ Assign a ceiling priority to the protected object:
 
 ```ada
 protected Shared_Data is
-   pragma Priority_Ceiling(10); -- Ceiling priority higher than the high-priority task
+   pragma Priority(10); -- Ceiling priority higher than the high-priority task
    procedure Update;
 end Shared_Data;
 ```
@@ -838,18 +831,15 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Deadlock_Example is
    protected Resource1 is
-      procedure Lock;
+      entry Lock;  -- blocks while the resource is locked
       procedure Unlock;
    private
       Locked : Boolean := False;
    end Resource1;
 
    protected body Resource1 is
-      procedure Lock is
+      entry Lock when not Locked is
       begin
-         if Locked then
-            delay 1.0; -- Simulate blocking
-         end if;
          Locked := True;
       end Lock;
 
@@ -860,18 +850,15 @@ procedure Deadlock_Example is
    end Resource1;
 
    protected Resource2 is
-      procedure Lock;
+      entry Lock;  -- blocks while the resource is locked
       procedure Unlock;
    private
       Locked : Boolean := False;
    end Resource2;
 
    protected body Resource2 is
-      procedure Lock is
+      entry Lock when not Locked is
       begin
-         if Locked then
-            delay 1.0; -- Simulate blocking
-         end if;
          Locked := True;
       end Lock;
 
@@ -935,7 +922,11 @@ procedure Race_Condition_Example is
       Put_Line("Worker " & Integer'Image(Id) & " finished");
    end Worker;
 
-   Workers : array(1..5) of Worker(1..5);
+   W1 : Worker(1);
+   W2 : Worker(2);
+   W3 : Worker(3);
+   W4 : Worker(4);
+   W5 : Worker(5);
 
 begin
    delay 5.0; -- Wait for workers to finish
@@ -954,6 +945,7 @@ Write a program with a high-priority task and a low-priority task that accesses 
 
 ```ada
 with Ada.Text_IO; use Ada.Text_IO;
+with Ada.Real_Time; use Ada.Real_Time;
 
 procedure Priority_Inversion_Example is
    protected Shared_Data is
@@ -966,7 +958,15 @@ procedure Priority_Inversion_Example is
       procedure Update(Value : Integer) is
       begin
          Data := Value;
-         delay 1.0; -- Simulate long critical section
+         -- Simulate long critical section (busy wait: "delay" is not
+         -- allowed inside a protected operation)
+         declare
+            Stop : constant Time := Clock + Milliseconds (1000);
+         begin
+            while Clock < Stop loop
+               null;
+            end loop;
+         end;
       end Update;
    end Shared_Data;
 

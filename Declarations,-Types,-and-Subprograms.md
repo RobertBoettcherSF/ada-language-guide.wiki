@@ -56,8 +56,8 @@ Y: Integer := 42;  -- Initialized
 A: Integer := 1;
 B: Integer := 2;
 
--- Same type, single declaration with aggregate
-C, D: Integer := (1, 2);
+-- Same type, single declaration (one initial value for both)
+C, D: Integer := 0;
 
 -- Different types
 X: Integer := 1;
@@ -82,7 +82,7 @@ Pi: constant Float := 3.14159;
 -- Constant array
 Days: constant array(1 .. 7) of String(1 .. 9) := 
    ("Monday   ", "Tuesday  ", "Wednesday", "Thursday ", 
-    "Friday   ", "Saturday", "Sunday   ");
+    "Friday   ", "Saturday ", "Sunday   ");
 
 -- Constant record
 Origin: constant Point := (X => 0.0, Y => 0.0);
@@ -239,8 +239,8 @@ function "+" (X, Y: Integer) return Integer renames Add;
 -- Rename a package
 package Math renames Math_Ops;
 
--- Rename a type
-type Int is new Integer;
+-- "Rename" a type (a subtype with no constraint is an alias)
+subtype Int is Integer;
 ```
 
 **Key Points:**
@@ -293,10 +293,11 @@ Scalar types represent **single values** (e.g., integers, floats, booleans).
 -- Default integer type (implementation-defined range)
 type My_Int is range -1000 .. 1000;
 
--- Predefined integer types
-Integer: range -2**31 .. 2**31 - 1;  -- At least 32 bits
-Short_Integer: range -2**15 .. 2**15 - 1;  -- At least 16 bits
-Long_Integer: range -2**63 .. 2**63 - 1;  -- At least 64 bits
+-- Predefined integer types (ranges as in GNAT on 64-bit Linux;
+-- the standard only requires Integer to have at least 16 bits)
+-- Integer       : -2**31 .. 2**31 - 1
+-- Short_Integer : -2**15 .. 2**15 - 1
+-- Long_Integer  : -2**63 .. 2**63 - 1
 ```
 
 ##### **Modular Integers**
@@ -320,9 +321,9 @@ type Nibble is mod 16;  -- Values: 0 .. 15
 -- Default floating-point type (implementation-defined precision)
 type My_Float is digits 6;  -- ~6 decimal digits of precision
 
--- Predefined floating-point types
-Float: digits 6;  -- At least 6 decimal digits
-Long_Float: digits 11;  -- At least 11 decimal digits
+-- Predefined floating-point types (GNAT values)
+-- Float      : digits 6
+-- Long_Float : digits 15 (the standard requires at least 11 if it exists)
 
 -- Floating-point with range
 type Temperature is digits 6 range -273.15 .. 1000.0;
@@ -368,8 +369,8 @@ Tomorrow: Day := Day'Succ(Today);  -- Tuesday
 #### **Boolean Types**
 
 ```ada
--- Predefined Boolean type
-Boolean: (False, True);
+-- Predefined Boolean type (declared in package Standard as)
+-- type Boolean is (False, True);
 
 -- Custom Boolean type
 type Flag is (Success, Failure);
@@ -478,8 +479,7 @@ Discriminated records allow **different fields** based on a **discriminant**.
 type Shape_Type is (Circle, Square, Triangle);
 
 -- Define the record with variants
-type Shape is record
-   Shape_Kind: Shape_Type;
+type Shape(Shape_Kind: Shape_Type) is record
    case Shape_Kind is
       when Circle =>
          Radius: Float;
@@ -516,6 +516,7 @@ Access types are Ada’s version of **pointers** (similar to C/C++ pointers but 
 ```ada
 -- Access type for Integer
 type Int_Ptr is access Integer;
+procedure Free is new Ada.Unchecked_Deallocation(Integer, Int_Ptr);
 
 -- Declare a pointer
 Ptr: Int_Ptr := new Integer'(42);  -- Allocate and initialize
@@ -539,8 +540,9 @@ Put_Line(Integer'Image(Ptr.all));  -- Read-only
 #### **Access to Arrays**
 
 ```ada
-type Int_Array_Ptr is access array(1 .. 10) of Integer;
-Ptr: Int_Array_Ptr := new array(1 .. 10) of Integer'(others => 0);
+type Int_Array_10 is array(1 .. 10) of Integer;
+type Int_Array_Ptr is access Int_Array_10;
+Ptr: Int_Array_Ptr := new Int_Array_10'(others => 0);
 Ptr.all(1) := 42;
 ```
 
@@ -599,7 +601,8 @@ package File_Manager is
    procedure Open(F: out File_Type; Name: String);
    procedure Close(F: in out File_Type);
 private
-   type File_Type is access File;
+   type File_Record;  -- completed in the package body
+   type File_Type is access File_Record;
 end File_Manager;
 ```
 
@@ -618,7 +621,7 @@ Tagged types enable **object-oriented programming** in Ada.
 
 ```ada
 -- Tagged type (base class)
-type Shape is tagged;
+type Shape is abstract tagged null record;
 type Shape_Ptr is access Shape'Class;
 
 -- Derived types (subclasses)
@@ -636,7 +639,8 @@ end record;
 Primitive operations are **subprograms** that can be **overridden** in derived types.
 
 ```ada
--- Primitive operation (virtual function)
+-- Primitive operation (virtual function); declare it in the package spec
+-- right after type Shape, before Circle and Square are derived
 function Area(S: Shape) return Float is abstract;
 
 -- Override for Circle
@@ -684,8 +688,12 @@ type Counter is new Integer;
 -- Derived with range
 type Positive_Counter is new Integer range 1 .. 1000;
 
--- Derived record
-type Point_3D is new Point with record
+-- Derived record (type extension needs a tagged parent)
+type Point_2D is tagged record
+   X, Y: Float;
+end record;
+
+type Point_3D is new Point_2D with record
    Z: Float;
 end record;
 ```
@@ -918,7 +926,8 @@ end Swap;
 procedure Swap_Int is new Swap(T => Integer);
 
 -- Use the instantiated subprogram
-A, B: Integer := 5, 10;
+A: Integer := 5;
+B: Integer := 10;
 Swap_Int(A, B);
 ```
 
@@ -1073,7 +1082,7 @@ A, B: Integer := 5, 10;  -- Error: Comma not allowed
 A: Integer := 5;
 B: Integer := 10;  -- Separate declarations
 -- OR
-A, B: Integer := (5, 10);  -- Aggregate initialization
+A, B: Integer := 5;  -- One initial value, given to both A and B
 ```
 
 ---
@@ -1187,4 +1196,4 @@ X := Integer(Y);  -- Explicit conversion
 
 ## 🤝 **Contributing**
 
-Found a mistake or have additional insights on declarations, types, or subprograms? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls) to share your knowledge!
+Found a mistake or have additional insights on declarations, types, or subprograms? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls) to share your knowledge!

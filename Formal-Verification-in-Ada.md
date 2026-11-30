@@ -106,7 +106,7 @@ The **SPARK toolchain** consists of:
 2. **Install** the toolchain (includes GNAT Pro and GPS).
 3. **Verify the installation**:
   ```bash
-   spark --version
+   gnatprove --version
   ```
 
 ---
@@ -116,10 +116,10 @@ The **SPARK toolchain** consists of:
 Use **Alire** to install the SPARK Community edition:
 
 ```bash
-alr with spark
+alr with gnatprove
 ```
 
-Or download from [Adacore’s GitHub](https://github.com/AdaCore/spark).
+Or build it from [AdaCore’s GitHub](https://github.com/AdaCore/spark2014).
 
 ---
 
@@ -138,8 +138,6 @@ Or download from [Adacore’s GitHub](https://github.com/AdaCore/spark).
 SPARK code must be **explicitly marked** with `SPARK_Mode` to enable verification:
 
 ```ada
-with SPARK; use SPARK;
-
 package My_Package with SPARK_Mode is
    -- SPARK code here
 end My_Package;
@@ -156,7 +154,7 @@ Contracts are **formal specifications** of a subprogram’s behavior. SPARK supp
 | ------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------- | ---------------------------------------- |
 | **Precondition (`Pre`)**              | Specifies **conditions that must hold** before a subprogram executes.   | `with Pre => <condition>;`             | `Pre => X > 0`                           |
 | **Postcondition (`Post`)**            | Specifies **conditions that must hold** after a subprogram executes.    | `with Post => <condition>;`            | `Post => Result = X + 1`                 |
-| **Type Invariant (`Invariant`)**      | Specifies **properties that always hold** for a type.                   | `with Invariant => <condition>;`       | `Invariant => Count >= 0`                |
+| **Type Invariant (`Type_Invariant`)** | Specifies **properties that always hold** for a private type.           | `with Type_Invariant => <condition>;`  | `Type_Invariant => Count >= 0`           |
 | **Loop Invariant (`Loop_Invariant`)** | Specifies **properties that hold** at the start of each loop iteration. | `pragma Loop_Invariant (<condition>);` | `pragma Loop_Invariant (Sum in 0..100);` |
 | **Loop Variant (`Loop_Variant`)**     | Specifies a **decreasing expression** that ensures loop termination.    | `pragma Loop_Variant (<expression>);`  | `pragma Loop_Variant (Decreases => N);`  |
 
@@ -166,22 +164,25 @@ Contracts are **formal specifications** of a subprogram’s behavior. SPARK supp
 #### **Example: Using Contracts**
 
 ```ada
-with SPARK; use SPARK;
-
 package Math with SPARK_Mode is
    -- Function with pre and post conditions
    function Safe_Divide (A, B : Integer) return Integer with
-     Pre  => B /= 0,
-     Post => Safe_Divide'Result * B = A;
+     Pre  => B /= 0 and then not (A = Integer'First and B = -1),
+     Post => Safe_Divide'Result = A / B;  -- "* B = A" is false when B does not divide A
 
-   -- Procedure with type invariant
-   type Counter is private with
-     Invariant => Counter >= 0;
+   -- Private type with a type invariant (SPARK wants it on the full view)
+   type Counter is private;
 
-   procedure Increment (C : in out Counter);
+   function Is_Max (C : Counter) return Boolean;
+
+   procedure Increment (C : in out Counter) with
+     Pre => not Is_Max (C);
 
 private
-   type Counter is range 0 .. 100;
+   type Counter is record
+      Value : Integer := 0;
+   end record with
+     Type_Invariant => Counter.Value in 0 .. 100;
 end Math;
 
 package body Math with SPARK_Mode is
@@ -190,9 +191,11 @@ package body Math with SPARK_Mode is
       return A / B;
    end Safe_Divide;
 
+   function Is_Max (C : Counter) return Boolean is (C.Value = 100);
+
    procedure Increment (C : in out Counter) is
    begin
-      C := C + 1;
+      C.Value := C.Value + 1;
    end Increment;
 end Math;
 ```
@@ -210,19 +213,18 @@ end Math;
 #### **Example: Ghost Code**
 
 ```ada
-with SPARK; use SPARK;
-
-procedure Sum_Array (Arr : in out Integer_Array; Result : out Integer) with
-   Pre  => Arr'Length > 0,
-   Post => Result = (for all I in Arr'Range => (Sum => Arr(I)))
+procedure Sum_Array (Arr : Integer_Array; Result : out Integer) with
+   Pre  => Arr'Length in 1 .. 1_000 and then (for all X of Arr => X in -1_000 .. 1_000)
+   -- (a postcondition about the sum would need a recursive ghost function)
 is
    Sum : Integer := 0;
-   Ghost_Sum : Integer := 0; -- Ghost variable for verification
+   Count : Natural := 0 with Ghost; -- Ghost variable: removed from the executable
 begin
    for I in Arr'Range loop
       Sum := Sum + Arr(I);
-      pragma Loop_Invariant (Ghost_Sum = Sum);
-      Ghost_Sum := Ghost_Sum + Arr(I); -- Ghost code (no runtime effect)
+      Count := Count + 1; -- Ghost code (no runtime effect)
+      pragma Loop_Invariant (Count = I - Arr'First + 1);
+      pragma Loop_Invariant (Sum in -1_000 * Count .. 1_000 * Count);  -- bounds Sum: no overflow
    end loop;
    Result := Sum;
 end Sum_Array;
@@ -242,8 +244,6 @@ SPARK performs **automatic flow analysis** to check for:
 #### **Example: Flow Analysis**
 
 ```ada
-with SPARK; use SPARK;
-
 procedure Swap (A, B : in out Integer) with
    Pre  => A /= B,
    Post => A = B'Old and B = A'Old
@@ -277,8 +277,6 @@ For complex proofs, you can use **Why3** (a proof assistant) to **guide the prov
 #### **Example: Proof with SPARK**
 
 ```ada
-with SPARK; use SPARK;
-
 package Math_Proof with SPARK_Mode is
    function Max (A, B : Integer) return Integer with
      Pre  => True,
@@ -301,7 +299,7 @@ end Math_Proof;
 To verify this code, run:
 
 ```bash
-spark analyze math_proof.adb
+gnatprove -P math_proof.gpr
 ```
 
 ---
@@ -320,7 +318,7 @@ spark analyze math_proof.adb
 #### **Example: Using GPS for SPARK**
 
 1. Open your SPARK project in GPS.
-2. Click **Analyze &gt; Verify File** to run SPARK verification.
+2. Click **SPARK &gt; Prove File** to run SPARK verification.
 3. Review **proof results** in the **Messages** panel.
 
 ---
@@ -332,11 +330,11 @@ You can also use SPARK from the **command line**:
 
 | **Command**     | **Description**                                   | **Example**                 |
 | --------------- | ------------------------------------------------- | --------------------------- |
-| `spark analyze` | **Analyze and verify** a SPARK file.              | `spark analyze my_file.adb` |
-| `spark check`   | **Check** a file for SPARK compliance (no proof). | `spark check my_file.adb`   |
-| `spark prove`   | **Prove** a specific subprogram or lemma.         | `spark prove my_procedure`  |
-| `spark clean`   | **Clean** generated files.                        | `spark clean`               |
-| `spark help`    | **Display help** for SPARK commands.              | `spark help`                |
+| `gnatprove -P p.gpr`              | **Analyze and prove** a project.                  | `gnatprove -P my_project.gpr`              |
+| `gnatprove --mode=check_all`      | **Check** SPARK compliance and flow (no proof).   | `gnatprove -P p.gpr --mode=check_all`      |
+| `gnatprove --limit-subp=file:line` | **Prove** a single subprogram.                   | `gnatprove -P p.gpr --limit-subp=a.ads:12` |
+| `gnatprove --clean`               | **Clean** generated files.                        | `gnatprove -P p.gpr --clean`               |
+| `gnatprove --help`                | **Display help**.                                 | `gnatprove --help`                         |
 
 
 ---
@@ -353,14 +351,18 @@ For **complex proofs**, SPARK uses **Why3**, a **proof assistant** that allows y
 #### **Example: Using Why3 in SPARK**
 
 ```ada
-with SPARK; use SPARK;
-
 package Why3_Example with SPARK_Mode is
    -- Lemma to help the prover
-   lemma Add_Commutative (A, B : Integer) is
-     A + B = B + A;
+   -- SPARK has no "lemma" keyword: a lemma is a ghost procedure whose
+   -- postcondition states the property
+   procedure Add_Commutative (A, B : Integer) with
+     Ghost,
+     Global => null,
+     Pre  => A in -1_000 .. 1_000 and B in -1_000 .. 1_000,
+     Post => A + B = B + A;
 
    function Add (A, B : Integer) return Integer with
+     Pre  => A in -1_000 .. 1_000 and B in -1_000 .. 1_000,
      Post => Add'Result = A + B;
 end Why3_Example;
 ```
@@ -403,8 +405,6 @@ SPARK **restricts certain Ada features** to ensure **verifiability**:
 Here’s a **complete example** of a **verified SPARK function** that computes the **maximum of two integers**:
 
 ```ada
-with SPARK; use SPARK;
-
 package Math_Functions with SPARK_Mode is
    -- Function to compute the maximum of two integers
    function Max (A, B : Integer) return Integer with
@@ -427,15 +427,14 @@ end Math_Functions;
 **Verification:**
 
 ```bash
-spark analyze math_functions.adb
+gnatprove -P math_functions.gpr --report=all --output=brief
 ```
 
 **Output:**
 
 ```
-math_functions.adb:5:09: info: initialization of "Result" proved
-math_functions.adb:5:09: info: postcondition proved
-math_functions.adb:5:09: info: no VCs generated
+math_functions.ads:3:13: info: implicit aspect Always_Terminates on "Max" has been proved, subprogram will terminate
+math_functions.ads:5:14: info: postcondition proved
 ```
 
 ---
@@ -445,34 +444,36 @@ math_functions.adb:5:09: info: no VCs generated
 Here’s an example of a **verified stack implementation** in SPARK:
 
 ```ada
-with SPARK; use SPARK;
-
 package Stack_Package with SPARK_Mode is
-   type Stack is private with
-     Invariant => Stack'Length <= Max_Size;
-
    Max_Size : constant := 100;
 
-   procedure Push (S : in out Stack; Item : Integer) with
-     Pre  => S'Length < Max_Size,
-     Post => S'Length = S'Length'Old + 1 and then S.Top = Item;
+   type Stack is private;
 
-   procedure Pop (S : in out Stack; Item : out Integer) with
-     Pre  => S'Length > 0,
-     Post => S'Length = S'Length'Old - 1 and then Item = S'Top'Old;
+   function Size (S : Stack) return Natural;  -- a record has no 'Length
 
    function Top (S : Stack) return Integer with
-     Pre  => S'Length > 0;
+     Pre  => Size (S) > 0;
+
+   procedure Push (S : in out Stack; Item : Integer) with
+     Pre  => Size (S) < Max_Size,
+     Post => Size (S) = Size (S'Old) + 1 and then Top (S) = Item;
+
+   procedure Pop (S : in out Stack; Item : out Integer) with
+     Pre  => Size (S) > 0,
+     Post => Size (S) = Size (S'Old) - 1 and then Item = Top (S'Old);
 
    function Is_Empty (S : Stack) return Boolean with
-     Post => Is_Empty'Result = (S'Length = 0);
+     Post => Is_Empty'Result = (Size (S) = 0);
 
 private
    type Stack_Array is array (1 .. Max_Size) of Integer;
    type Stack is record
-      Data : Stack_Array;
-      Length : Natural := 0;
+      Data : Stack_Array := (others => 0);
+      Length : Natural range 0 .. Max_Size := 0;
    end record;
+
+   function Size (S : Stack) return Natural is (S.Length);
+   function Top (S : Stack) return Integer is (S.Data (S.Length));
 end Stack_Package;
 
 package body Stack_Package with SPARK_Mode is
@@ -488,11 +489,6 @@ package body Stack_Package with SPARK_Mode is
       S.Length := S.Length - 1;
    end Pop;
 
-   function Top (S : Stack) return Integer is
-   begin
-      return S.Data (S.Length);
-   end Top;
-
    function Is_Empty (S : Stack) return Boolean is
    begin
       return S.Length = 0;
@@ -503,7 +499,7 @@ end Stack_Package;
 **Verification:**
 
 ```bash
-spark analyze stack_package.adb
+gnatprove -P stack_package.gpr
 ```
 
 ---
@@ -513,48 +509,52 @@ spark analyze stack_package.adb
 SPARK can also verify **concurrent programs** (e.g., using the **Ravenscar profile**). Here’s an example of a **verified task** in SPARK:
 
 ```ada
-with SPARK; use SPARK;
+pragma Profile (Jorvik);  -- configuration pragmas (put them in gnat.adc)
+pragma Partition_Elaboration_Policy (Sequential);
+
 with Ada.Real_Time; use Ada.Real_Time;
 
-procedure Concurrent_Example with SPARK_Mode is
-   -- Define a protected object for shared data
+package Concurrent_Example with SPARK_Mode is
+   -- SPARK requires tasks and protected objects at library level
    protected type Safe_Counter is
       procedure Increment;
-      function Get return Integer;
+      function Get return Natural;
    private
-      Count : Integer := 0;
-   end Safe_Counter;
-
-   protected body Safe_Counter is
-      procedure Increment is
-      begin
-         Count := Count + 1;
-      end Increment;
-
-      function Get return Integer is
-      begin
-         return Count;
-      end Get;
+      Count : Natural := 0;
    end Safe_Counter;
 
    Counter : Safe_Counter;
 
    -- Define a task to increment the counter
    task Increment_Task;
+end Concurrent_Example;
+
+package body Concurrent_Example with SPARK_Mode is
+   protected body Safe_Counter is
+      procedure Increment is
+      begin
+         if Count < Natural'Last then  -- no overflow
+            Count := Count + 1;
+         end if;
+      end Increment;
+
+      function Get return Natural is
+      begin
+         return Count;
+      end Get;
+   end Safe_Counter;
 
    task body Increment_Task is
-      Next_Release : Time := Clock + Milliseconds (100);
+      Next_Release : Time;
    begin
+      Next_Release := Clock;  -- SPARK: volatile Clock only in a plain assignment
+      Next_Release := Next_Release + Milliseconds (100);
       loop
          Counter.Increment;
          delay until Next_Release;
          Next_Release := Next_Release + Milliseconds (100);
       end loop;
    end Increment_Task;
-
-begin
-   -- Main procedure does nothing
-   null;
 end Concurrent_Example;
 ```
 
@@ -571,8 +571,6 @@ SPARK **automatically proves** as much as possible using **SMT solvers** (e.g., 
 #### **Example: Automatic Proof**
 
 ```ada
-with SPARK; use SPARK;
-
 package Automatic_Proof with SPARK_Mode is
    function Add (A, B : Integer) return Integer with
      Post => Add'Result = A + B;
@@ -588,20 +586,23 @@ For **complex proofs**, you can use **ghost code** to guide the prover.
 #### **Example: Manual Proof with Ghost Code**
 
 ```ada
-with SPARK; use SPARK;
+type Integer_Array is array (Positive range <>) of Integer;
 
 package Manual_Proof with SPARK_Mode is
    procedure Sum_Array (Arr : Integer_Array; Result : out Integer) with
-     Pre  => Arr'Length > 0,
-     Post => Result = (for all I in Arr'Range => (Sum => Arr(I)))
-   is
-      Sum : Integer := 0;
-      Ghost_Sum : Integer := 0; -- Ghost variable
+     Pre  => Arr'Length in 1 .. 1_000 and then (for all X of Arr => X in -1_000 .. 1_000);
+end Manual_Proof;
+
+package body Manual_Proof with SPARK_Mode is
+   procedure Sum_Array (Arr : Integer_Array; Result : out Integer) is
+      Sum   : Integer := 0;
+      Count : Natural := 0 with Ghost; -- Ghost variable
    begin
       for I in Arr'Range loop
          Sum := Sum + Arr(I);
-         pragma Loop_Invariant (Ghost_Sum = Sum);
-         Ghost_Sum := Ghost_Sum + Arr(I); -- Ghost code
+         Count := Count + 1; -- Ghost code
+         pragma Loop_Invariant (Count = I - Arr'First + 1);
+         pragma Loop_Invariant (Sum in -1_000 * Count .. 1_000 * Count);  -- bounds Sum: no overflow
       end loop;
       Result := Sum;
    end Sum_Array;
@@ -617,14 +618,18 @@ end Manual_Proof;
 #### **Example: Using Lemmas**
 
 ```ada
-with SPARK; use SPARK;
-
 package Lemma_Example with SPARK_Mode is
    -- Lemma: Addition is commutative
-   lemma Add_Commutative (A, B : Integer) is
-     A + B = B + A;
+   -- SPARK has no "lemma" keyword: a lemma is a ghost procedure whose
+   -- postcondition states the property
+   procedure Add_Commutative (A, B : Integer) with
+     Ghost,
+     Global => null,
+     Pre  => A in -1_000 .. 1_000 and B in -1_000 .. 1_000,
+     Post => A + B = B + A;
 
    function Add (A, B : Integer) return Integer with
+     Pre  => A in -1_000 .. 1_000 and B in -1_000 .. 1_000,
      Post => Add'Result = A + B;
 end Lemma_Example;
 ```
@@ -638,13 +643,15 @@ For **conditional logic**, you can use **case splits** to break down complex con
 #### **Example: Case Splits**
 
 ```ada
-with SPARK; use SPARK;
-
 package Case_Splits with SPARK_Mode is
    function Absolute_Value (X : Integer) return Integer with
+     Pre  => X /= Integer'First,  -- -Integer'First would overflow
      Post => Absolute_Value'Result >= 0 and then
-            (Absolute_Value'Result = X or Absolute_Value'Result = -X)
-   is
+            (Absolute_Value'Result = X or Absolute_Value'Result = -X);
+end Case_Splits;
+
+package body Case_Splits with SPARK_Mode is
+   function Absolute_Value (X : Integer) return Integer is
    begin
       if X >= 0 then
          return X;
@@ -664,15 +671,23 @@ end Case_Splits;
 #### **Example: Rewriting**
 
 ```ada
-with SPARK; use SPARK;
-
 package Rewriting_Example with SPARK_Mode is
-   lemma Double (X : Integer) is
-     2 * X = X + X;
+   -- Lemma as a ghost procedure (there is no "lemma" keyword)
+   procedure Double (X : Integer) with
+     Ghost,
+     Global => null,
+     Pre  => X in -1_000 .. 1_000,
+     Post => 2 * X = X + X;
 
    function Compute (X : Integer) return Integer with
-     Post => Compute'Result = 2 * X
-   is
+     Pre  => X in -1_000 .. 1_000,
+     Post => Compute'Result = 2 * X;
+end Rewriting_Example;
+
+package body Rewriting_Example with SPARK_Mode is
+   procedure Double (X : Integer) is null;
+
+   function Compute (X : Integer) return Integer is
    begin
       return X + X;
    end Compute;
@@ -703,7 +718,7 @@ end Rewriting_Example;
 
 1. **Write SPARK Code**: Start with **small, verifiable components** (e.g., utility functions).
 2. **Add Contracts**: Specify **preconditions, postconditions, and invariants**.
-3. **Verify with SPARK**: Run `spark analyze` to **check for errors and unproven checks**.
+3. **Verify with SPARK**: Run `gnatprove` to **check for errors and unproven checks**.
 4. **Fix Issues**: Address **unproven checks** with ghost code, lemmas, or refinements.
 5. **Integrate with Build System**: Use **Alire or GPRbuild** to integrate SPARK into your build process.
 6. **Document Proofs**: Add **comments** to explain complex proofs for future maintainers.
@@ -714,12 +729,13 @@ end Rewriting_Example;
 
 1. **Add SPARK to your project**:
   ```bash
-   alr with spark
+   alr with gnatprove
   ```
-2. **Add a SPARK verification step** in your `alire.toml`:
+2. **Add a post-build proof action** in your `alire.toml`:
   ```toml
-   [post-build]
-   command = "spark analyze src/"
+   [[actions]]
+   type = "post-build"
+   command = ["gnatprove", "-P", "my_project.gpr"]
   ```
 3. **Build and verify your project**:
   ```bash
@@ -730,15 +746,15 @@ end Rewriting_Example;
 
 ### **C. Example: Integrating SPARK with GPRbuild**
 
-1. **Add a custom build step** in your `.gpr` file:
+1. **Add proof settings** to your `.gpr` file (package `Prove`):
   ```ada
-   package Post_Build is
-      for Command ("spark") use ("spark analyze my_file.adb");
-   end Post_Build;
+   package Prove is
+      for Proof_Switches ("Ada") use ("--level=1");
+   end Prove;
   ```
-2. **Build your project**:
+2. **Run the prover on your project**:
   ```bash
-   gprbuild -P my_project.gpr
+   gnatprove -P my_project.gpr
   ```
 
 ---
@@ -858,4 +874,4 @@ end Rewriting_Example;
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue! If you have additional examples, case studies, or resources for formal verification in Ada, feel free to share them.
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue! If you have additional examples, case studies, or resources for formal verification in Ada, feel free to share them.

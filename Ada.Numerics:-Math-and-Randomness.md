@@ -7,7 +7,7 @@
 **`Ada.Numerics`** is Ada’s **standard library** for **mathematical operations, numerical computing, and randomness**. It provides a **type-safe, portable, and precise** way to perform:
 
 - **Elementary math** (e.g., trigonometry, logarithms, exponentials).
-- **Special functions** (e.g., error functions, gamma functions, Bessel functions).
+- **Special functions** are not part of the standard (see section 4 for importing them from C).
 - **Complex number arithmetic** (e.g., addition, multiplication, polar/rectangular conversions).
 - **Random number generation** (e.g., uniform, normal, discrete distributions).
 
@@ -24,7 +24,7 @@ Unlike lower-level math libraries (e.g., C’s `math.h`), `Ada.Numerics` is **st
 | **Portability**     | Works consistently across platforms (Windows, Linux, embedded systems).                                                          |
 | **Precision**       | Supports **multiple floating-point types** (e.g., `Float`, `Long_Float`, `Long_Long_Float`).                                     |
 | **Generics**        | Works with **any floating-point type** (e.g., custom `Float` types).                                                             |
-| **Randomness**      | Built-in **pseudo-random and cryptographic random number generators** (Ada 2012+).                                               |
+| **Randomness**      | Built-in **pseudo-random number generators** (`Float_Random`, `Discrete_Random`); not for cryptography.                           |
 | **Complex Numbers** | Native support for **complex arithmetic** (e.g., `a + bi`).                                                                      |
 
 
@@ -36,13 +36,12 @@ Unlike lower-level math libraries (e.g., C’s `math.h`), `Ada.Numerics` is **st
 
 ```
 Ada.Numerics
-├── Elementary_Functions       -- Basic math (sin, cos, log, exp, etc.)
-├── Special_Functions          -- Advanced math (gamma, Bessel, error functions)
-├── Complex_Types              -- Complex number types and operations
-│   └── Complex_Elementary_Functions -- Complex math (sin, cos, log, etc.)
-├── Float_Random               -- Random numbers for floating-point types
-├── Discrete_Random            -- Random numbers for discrete types (Integer, etc.)
-└── Random_Number_Generators   -- Low-level random number generators (Ada 2012+)
+├── Elementary_Functions       -- Float instance of Generic_Elementary_Functions (sin, cos, log, exp, ...)
+├── Generic_Elementary_Functions -- The generic version, for any floating-point type
+├── Generic_Complex_Types      -- Complex number types and operations (Complex_Types = Float instance)
+│   └── Generic_Complex_Elementary_Functions -- Complex math (sin, cos, log, etc.)
+├── Float_Random               -- Random Float values in 0.0 .. 1.0 (not generic)
+└── Discrete_Random            -- Generic: random values of a discrete type (Integer, enums, etc.)
 ```
 
 ---
@@ -51,17 +50,17 @@ Ada.Numerics
 
 ### **Overview**
 
-Provides **basic mathematical functions** for **floating-point types** (e.g., `Float`, `Long_Float`). All functions are **generic**, so they work with any floating-point type.
+Provides **basic mathematical functions** for **floating-point types** (e.g., `Float`, `Long_Float`). The generic version, `Ada.Numerics.Generic_Elementary_Functions`, works with any floating-point type; `Ada.Numerics.Elementary_Functions` is its ready-made instance for `Float`.
 
 ---
 
 ### **Declaration**
 
 ```ada
-with Ada.Numerics.Elementary_Functions;
+with Ada.Numerics.Generic_Elementary_Functions;
 
--- Instantiate for Float
-package Float_Functions is new Ada.Numerics.Elementary_Functions(Float);
+-- Instantiate for Float (or just use the ready-made Ada.Numerics.Elementary_Functions)
+package Float_Functions is new Ada.Numerics.Generic_Elementary_Functions(Float);
 use Float_Functions;
 ```
 
@@ -97,10 +96,10 @@ use Float_Functions;
 | **`Exp(X)`**       | Exponential function (`e^X`). | `Exp(0.0)` = `1.0`         |
 | **`Log(X)`**       | Natural logarithm (base `e`). | `Log(1.0)` = `0.0`         |
 | **`Log(X, Base)`** | Logarithm with custom base.   | `Log(100.0, 10.0)` = `2.0` |
-| **`Log2(X)`**      | Base-2 logarithm.             | `Log2(8.0)` = `3.0`        |
-| **`Log10(X)`**     | Base-10 logarithm.            | `Log10(100.0)` = `2.0`     |
+| **`Log(X, 2.0)`**  | Base-2 logarithm.             | `Log(8.0, 2.0)` = `3.0`    |
+| **`Log(X, 10.0)`** | Base-10 logarithm.            | `Log(100.0, 10.0)` = `2.0` |
 | **`Sqrt(X)`**      | Square root.                  | `Sqrt(4.0)` = `2.0`        |
-| **`Cbrt(X)`**      | Cube root.                    | `Cbrt(8.0)` = `2.0`        |
+| **`X ** (1.0/3.0)`** | Cube root (no `Cbrt` function). | `8.0 ** (1.0/3.0)` = `2.0` |
 | **`**`**           | Exponentiation (`X ** Y`).    | `2.0 ** 3.0` = `8.0`       |
 
 
@@ -109,13 +108,15 @@ use Float_Functions;
 ### **Rounding and Absolute Value Functions**
 
 
-| Function            | Description               | Example                   |
-| ------------------- | ------------------------- | ------------------------- |
-| **`Floor(X)`**      | Largest integer ≤ `X`.    | `Floor(3.7)` = `3.0`      |
-| **`Ceiling(X)`**    | Smallest integer ≥ `X`.   | `Ceiling(3.2)` = `4.0`    |
-| **`Round(X)`**      | Round to nearest integer. | `Round(3.5)` = `4.0`      |
-| **`Truncation(X)`** | Truncate fractional part. | `Truncation(3.7)` = `3.0` |
-| **`Abs(X)`**        | Absolute value.           | `Abs(-3.0)` = `3.0`       |
+These are **attributes** of the floating-point type (and the `abs` operator), not functions of the package:
+
+| Attribute                 | Description               | Example                         |
+| ------------------------- | ------------------------- | ------------------------------- |
+| **`Float'Floor(X)`**      | Largest integer ≤ `X`.    | `Float'Floor(3.7)` = `3.0`      |
+| **`Float'Ceiling(X)`**    | Smallest integer ≥ `X`.   | `Float'Ceiling(3.2)` = `4.0`    |
+| **`Float'Rounding(X)`**   | Round to nearest integer. | `Float'Rounding(3.5)` = `4.0`   |
+| **`Float'Truncation(X)`** | Truncate fractional part. | `Float'Truncation(3.7)` = `3.0` |
+| **`abs X`**               | Absolute value.           | `abs (-3.0)` = `3.0`            |
 
 
 ---
@@ -123,12 +124,12 @@ use Float_Functions;
 ### **Example: Using Elementary Functions**
 
 ```ada
-with Ada.Numerics.Elementary_Functions;
+with Ada.Numerics.Generic_Elementary_Functions;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Math_Example is
    -- Instantiate for Float
-   package Float_Funcs is new Ada.Numerics.Elementary_Functions(Float);
+   package Float_Funcs is new Ada.Numerics.Generic_Elementary_Functions(Float);
    use Float_Funcs;
 
    X : Float := 1.0;
@@ -145,19 +146,19 @@ begin
    Y := Log(Exp(X));
    Put_Line("Log(Exp(1.0)) = " & Float'Image(Y));
 
-   -- Rounding functions
-   Y := Round(3.7);
+   -- Rounding (an attribute, not a function of the package)
+   Y := Float'Rounding(3.7);
    Put_Line("Round(3.7) = " & Float'Image(Y));
 end Math_Example;
 ```
 
 ---
 
-## **4. Ada.Numerics.Special\_Functions**
+## **4. Special Functions (not in the standard library)**
 
 ### **Overview**
 
-Provides **advanced mathematical functions** for **floating-point types**, including:
+Ada's standard library has **no** special-functions package. On GNAT you can import them from the C math library (`libm`), which provides:
 
 - **Gamma functions** (generalized factorial).
 - **Error functions** (probability, statistics).
@@ -168,11 +169,16 @@ Provides **advanced mathematical functions** for **floating-point types**, inclu
 ### **Declaration**
 
 ```ada
-with Ada.Numerics.Special_Functions;
+with Interfaces.C; use Interfaces.C;
 
--- Instantiate for Long_Float
-package Long_Float_Special is new Ada.Numerics.Special_Functions(Long_Float);
-use Long_Float_Special;
+-- Ada has no special-functions package: import them from the C math library
+pragma Linker_Options ("-lm");
+function Tgamma (X : double) return double
+  with Import, Convention => C, External_Name => "tgamma";
+function Erf (X : double) return double
+  with Import, Convention => C, External_Name => "erf";
+function J0 (X : double) return double
+  with Import, Convention => C, External_Name => "j0";
 ```
 
 ---
@@ -182,8 +188,8 @@ use Long_Float_Special;
 
 | Function           | Description                        | Example                  |
 | ------------------ | ---------------------------------- | ------------------------ |
-| **`Gamma(X)`**     | Gamma function (`Γ(X)`).           | `Gamma(1.0)` = `1.0`     |
-| **`Log_Gamma(X)`** | Natural log of the gamma function. | `Log_Gamma(1.0)` = `0.0` |
+| **`tgamma(x)`**    | Gamma function (`Γ(X)`).           | `tgamma(1.0)` = `1.0`    |
+| **`lgamma(x)`**    | Natural log of the gamma function. | `lgamma(1.0)` = `0.0`    |
 
 
 ---
@@ -193,8 +199,8 @@ use Long_Float_Special;
 
 | Function      | Description                   | Example             |
 | ------------- | ----------------------------- | ------------------- |
-| **`Erf(X)`**  | Error function.               | `Erf(0.0)` = `0.0`  |
-| **`Erfc(X)`** | Complementary error function. | `Erfc(0.0)` = `1.0` |
+| **`erf(x)`**  | Error function.               | `erf(0.0)` = `0.0`  |
+| **`erfc(x)`** | Complementary error function. | `erfc(0.0)` = `1.0` |
 
 
 ---
@@ -204,9 +210,8 @@ use Long_Float_Special;
 
 | Function             | Description                                     | Example                        |
 | -------------------- | ----------------------------------------------- | ------------------------------ |
-| **`Bessel_J(N, X)`** | Bessel function of the first kind (order `N`).  | `Bessel_J(0, 0.0)` = `1.0`     |
-| **`Bessel_Y(N, X)`** | Bessel function of the second kind (order `N`). | `Bessel_Y(0, 1.0)` = `-0.7812` |
-| **`Bessel_K(N, X)`** | Modified Bessel function of the second kind.    | `Bessel_K(0, 1.0)` = `0.4210`  |
+| **`jn(n, x)`** (`j0`, `j1`) | Bessel function of the first kind (order `n`).  | `j0(0.0)` = `1.0`     |
+| **`yn(n, x)`** (`y0`, `y1`) | Bessel function of the second kind (order `n`). | `y0(1.0)` = `0.0883`  |
 
 
 ---
@@ -214,34 +219,39 @@ use Long_Float_Special;
 ### **Example: Using Special Functions**
 
 ```ada
-with Ada.Numerics.Special_Functions;
+with Interfaces.C; use Interfaces.C;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Special_Functions_Example is
-   -- Instantiate for Long_Float
-   package Long_Float_Special is new Ada.Numerics.Special_Functions(Long_Float);
-   use Long_Float_Special;
+   -- Imported from the C math library (libm)
+   pragma Linker_Options ("-lm");
+   function Tgamma (X : double) return double
+     with Import, Convention => C, External_Name => "tgamma";
+   function Erf (X : double) return double
+     with Import, Convention => C, External_Name => "erf";
+   function J0 (X : double) return double
+     with Import, Convention => C, External_Name => "j0";
 
    X : Long_Float := 1.0;
    Y : Long_Float;
 begin
    -- Gamma function
-   Y := Gamma(X);
+   Y := Long_Float(Tgamma(double(X)));
    Put_Line("Gamma(1.0) = " & Long_Float'Image(Y));
 
    -- Error function
-   Y := Erf(X);
+   Y := Long_Float(Erf(double(X)));
    Put_Line("Erf(1.0) = " & Long_Float'Image(Y));
 
    -- Bessel function
-   Y := Bessel_J(0, X);
+   Y := Long_Float(J0(double(X)));
    Put_Line("Bessel_J(0, 1.0) = " & Long_Float'Image(Y));
 end Special_Functions_Example;
 ```
 
 ---
 
-## **5. Ada.Numerics.Complex\_Types**
+## **5. Ada.Numerics.Generic\_Complex\_Types**
 
 ### **Overview**
 
@@ -252,10 +262,10 @@ Provides **complex number types** and **basic operations** (e.g., addition, mult
 ### **Declaration**
 
 ```ada
-with Ada.Numerics.Complex_Types;
+with Ada.Numerics.Generic_Complex_Types;
 
--- Instantiate for Float
-package Float_Complex is new Ada.Numerics.Complex_Types(Float);
+-- Instantiate for Float (Ada.Numerics.Complex_Types is the ready-made Float instance)
+package Float_Complex is new Ada.Numerics.Generic_Complex_Types(Float);
 use Float_Complex;
 ```
 
@@ -267,7 +277,7 @@ use Float_Complex;
 | Type            | Description                     | Example                        |
 | --------------- | ------------------------------- | ------------------------------ |
 | **`Complex`**   | Complex number type (`a + bi`). | `Z : Complex := (1.0, 2.0);`   |
-| **`Imaginary`** | Imaginary number type (`bi`).   | `I : Imaginary := (0.0, 2.0);` |
+| **`Imaginary`** | Imaginary number type (`bi`).   | `I : Imaginary := 2.0 * i;`    |
 | **`Real`**      | Real part of a complex number.  | `Re : Real := Re(Z);`          |
 
 
@@ -318,12 +328,12 @@ use Float_Complex;
 ### **Example: Using Complex Numbers**
 
 ```ada
-with Ada.Numerics.Complex_Types;
+with Ada.Numerics.Generic_Complex_Types;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Complex_Example is
    -- Instantiate for Float
-   package Float_Complex is new Ada.Numerics.Complex_Types(Float);
+   package Float_Complex is new Ada.Numerics.Generic_Complex_Types(Float);
    use Float_Complex;
 
    Z1, Z2, Z3 : Complex;
@@ -348,7 +358,7 @@ end Complex_Example;
 
 ---
 
-## **6. Ada.Numerics.Complex\_Elementary\_Functions**
+## **6. Ada.Numerics.Generic\_Complex\_Elementary\_Functions**
 
 ### **Overview**
 
@@ -359,10 +369,10 @@ Provides **elementary mathematical functions** for **complex numbers** (e.g., `S
 ### **Declaration**
 
 ```ada
-with Ada.Numerics.Complex_Elementary_Functions;
+with Ada.Numerics.Generic_Complex_Elementary_Functions;
 
--- Instantiate for Float_Complex
-package Float_Complex_Funcs is new Ada.Numerics.Complex_Elementary_Functions(Float_Complex);
+-- Instantiate with the Float_Complex package from above
+package Float_Complex_Funcs is new Ada.Numerics.Generic_Complex_Elementary_Functions(Float_Complex);
 use Float_Complex_Funcs;
 ```
 
@@ -399,16 +409,16 @@ use Float_Complex_Funcs;
 ### **Example: Using Complex Elementary Functions**
 
 ```ada
-with Ada.Numerics.Complex_Types;
-with Ada.Numerics.Complex_Elementary_Functions;
+with Ada.Numerics.Generic_Complex_Types;
+with Ada.Numerics.Generic_Complex_Elementary_Functions;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Complex_Functions_Example is
    -- Instantiate for Float
-   package Float_Complex is new Ada.Numerics.Complex_Types(Float);
+   package Float_Complex is new Ada.Numerics.Generic_Complex_Types(Float);
    use Float_Complex;
 
-   package Float_Complex_Funcs is new Ada.Numerics.Complex_Elementary_Functions(Float_Complex);
+   package Float_Complex_Funcs is new Ada.Numerics.Generic_Complex_Elementary_Functions(Float_Complex);
    use Float_Complex_Funcs;
 
    Z : Complex := Compose_From_Cartesian(0.0, 1.0);  -- i
@@ -430,7 +440,7 @@ end Complex_Functions_Example;
 
 ### **Overview**
 
-Provides **pseudo-random number generation** for **floating-point types** (e.g., `Float`, `Long_Float`). Uses a **linear congruential generator (LCG)** by default, but supports **custom generators**.
+Provides **pseudo-random `Float` values** in `0.0 .. 1.0`. The package is **not generic**. The algorithm is implementation-defined (GNAT uses a Mersenne Twister).
 
 ---
 
@@ -439,9 +449,8 @@ Provides **pseudo-random number generation** for **floating-point types** (e.g.,
 ```ada
 with Ada.Numerics.Float_Random;
 
--- Instantiate for Float
-package Float_Random is new Ada.Numerics.Float_Random(Float);
-use Float_Random;
+-- Not generic: it always produces Float values in 0.0 .. 1.0
+use Ada.Numerics.Float_Random;
 ```
 
 ---
@@ -466,9 +475,8 @@ with Ada.Numerics.Float_Random;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Random_Float_Example is
-   -- Instantiate for Float
-   package Float_Random is new Ada.Numerics.Float_Random(Float);
-   use Float_Random;
+   -- Float_Random is not generic: just use it
+   use Ada.Numerics.Float_Random;
 
    G : Generator;
    X : Float;
@@ -622,27 +630,24 @@ end Random_Enumeration_Example;
 
 ---
 
-## **9. Ada.Numerics.Random\_Number\_Generators** (Ada 2012+)
+## **9. Random Values in a Range** (Ada 2022)
 
 ### **Overview**
 
-Provides **low-level random number generators** (e.g., for cryptographic purposes). Includes:
-
-- **Pseudo-random generators** (e.g., Mersenne Twister).
-- **Non-deterministic generators** (e.g., hardware-based).
+There is **no** `Ada.Numerics.Random_Number_Generators` package. What Ada 2022 adds is a `Random (G, First, Last)` function in `Discrete_Random`, so you no longer need the `mod` trick. Neither generator is cryptographically secure.
 
 ---
 
 ### **Declaration**
 
 ```ada
-with Ada.Numerics.Random_Number_Generators;
+with Ada.Numerics.Discrete_Random;
 
--- Instantiate a generator
-package My_RNG is new Ada.Numerics.Random_Number_Generators(
-   State_Type => Some_State_Type,
-   Result_Type => Some_Result_Type,
-   Generate => Some_Generate_Function);
+-- Ada 2022: Random can take a range directly
+package Int_Random is new Ada.Numerics.Discrete_Random(Integer);
+use Int_Random;
+G : Generator;
+Dice : Integer := Random(G, First => 1, Last => 6);
 ```
 
 ---
@@ -650,21 +655,19 @@ package My_RNG is new Ada.Numerics.Random_Number_Generators(
 ### **Example: Using a Random Number Generator**
 
 ```ada
-with Ada.Numerics.Random_Number_Generators;
+with Ada.Numerics.Discrete_Random;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure RNG_Example is
-   -- Use the default generator (implementation-defined)
-   package Default_RNG is new Ada.Numerics.Random_Number_Generators(
-      Result_Type => Float);
-   use Default_RNG;
+   package Int_Random is new Ada.Numerics.Discrete_Random(Integer);
+   use Int_Random;
 
    G : Generator;
-   X : Float;
+   X : Integer;
 begin
-   Reset(G);
-   X := Random(G);
-   Put_Line("Random number: " & Float'Image(X));
+   Reset(G);                           -- time-dependent seed
+   X := Random(G, First => 1, Last => 100);  -- Ada 2022 range form
+   Put_Line("Random number: " & Integer'Image(X));
 end RNG_Example;
 ```
 
@@ -678,11 +681,10 @@ end RNG_Example;
 | Constant     | Description                                      | Value     |
 | ------------ | ------------------------------------------------ | --------- |
 | **`Pi`**     | π (ratio of circle’s circumference to diameter). | \~3.14159 |
-| **`Pi_2`**   | π/2.                                             | \~1.5708  |
-| **`E`**      | Euler’s number (`e`).                            | \~2.71828 |
-| **`Log_2`**  | Natural log of 2.                                | \~0.6931  |
-| **`Log_10`** | Natural log of 10.                               | \~2.3026  |
-| **`Sqrt_2`** | Square root of 2.                                | \~1.4142  |
+| **`π`**      | Same as `Pi` (Unicode name).                     | \~3.14159 |
+| **`e`**      | Euler’s number (`e`).                            | \~2.71828 |
+
+Those are the only constants. Write `Pi / 2.0` or `Sqrt(2.0)` for others.
 
 
 ---
@@ -696,8 +698,8 @@ with Ada.Text_IO; use Ada.Text_IO;
 procedure Constants_Example is
 begin
    Put_Line("Pi = " & Float'Image(Float(Pi)));
-   Put_Line("E = " & Float'Image(Float(E)));
-   Put_Line("Sqrt(2) = " & Float'Image(Float(Sqrt_2)));
+   Put_Line("E = " & Float'Image(Float(e)));
+   Put_Line("Pi / 2 = " & Float'Image(Float(Pi / 2.0)));
 end Constants_Example;
 ```
 
@@ -719,11 +721,11 @@ end Constants_Example;
 ### **Example: Handling Math Errors**
 
 ```ada
-with Ada.Numerics.Elementary_Functions;
+with Ada.Numerics.Generic_Elementary_Functions;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Error_Handling_Example is
-   package Float_Funcs is new Ada.Numerics.Elementary_Functions(Float);
+   package Float_Funcs is new Ada.Numerics.Generic_Elementary_Functions(Float);
    use Float_Funcs;
 
    X : Float := -1.0;
@@ -733,7 +735,7 @@ begin
    Put_Line("Sqrt(-1.0) = " & Float'Image(Y));
 
    exception
-      when Argument_Error =>
+      when Ada.Numerics.Argument_Error =>
          Put_Line("Error: Cannot take square root of a negative number.");
 end Error_Handling_Example;
 ```
@@ -743,7 +745,7 @@ end Error_Handling_Example;
 ## **12. Performance Considerations**
 
 - **Floating-point precision**: Use `Long_Float` or `Long_Long_Float` for higher precision.
-- **Random number generation**: `Discrete_Random` and `Float_Random` are **fast** but **not cryptographically secure**. For cryptography, use `Ada.Numerics.Random_Number_Generators` (Ada 2012+).
+- **Random number generation**: `Discrete_Random` and `Float_Random` are **fast** but **not cryptographically secure**. For cryptography, use an operating-system source such as `/dev/urandom` or a crypto library.
 - **Complex arithmetic**: Complex operations are **slower** than real operations (due to additional computations).
 - **Avoid redundant calculations**: Cache results of expensive functions (e.g., `Sin`, `Exp`).
 
@@ -788,15 +790,14 @@ end Error_Handling_Example;
 
 ```ada
 with Ada.Numerics.Float_Random;
-with Ada.Numerics.Elementary_Functions;
+with Ada.Numerics.Generic_Elementary_Functions;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Statistical_Analysis is
-   -- Instantiate for Float
-   package Float_Random is new Ada.Numerics.Float_Random(Float);
-   use Float_Random;
+   -- Float_Random is not generic: just use it
+   use Ada.Numerics.Float_Random;
 
-   package Float_Funcs is new Ada.Numerics.Elementary_Functions(Float);
+   package Float_Funcs is new Ada.Numerics.Generic_Elementary_Functions(Float);
    use Float_Funcs;
 
    G : Generator;
@@ -834,9 +835,8 @@ with Ada.Numerics.Float_Random;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Monte_Carlo_Pi is
-   -- Instantiate for Float
-   package Float_Random is new Ada.Numerics.Float_Random(Float);
-   use Float_Random;
+   -- Float_Random is not generic: just use it
+   use Ada.Numerics.Float_Random;
 
    G : Generator;
    N : Integer := 1_000_000;
@@ -866,12 +866,12 @@ end Monte_Carlo_Pi;
 ## **17. Example: Complex Fractal (Mandelbrot Set)**
 
 ```ada
-with Ada.Numerics.Complex_Types;
+with Ada.Numerics.Generic_Complex_Types;
 with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Mandelbrot_Example is
    -- Instantiate for Float
-   package Float_Complex is new Ada.Numerics.Complex_Types(Float);
+   package Float_Complex is new Ada.Numerics.Generic_Complex_Types(Float);
    use Float_Complex;
 
    Max_Iterations : Integer := 100;
@@ -945,7 +945,7 @@ end Custom_RNG_Example;
 | **Type Safety**     | ✅ Compile-time            | ❌ Runtime       | ⚠️ Partial       | ✅ Compile-time  | ❌ Runtime                 |
 | **Generics**        | ✅ Any floating-point type | ❌ No            | ✅ Templates      | ❌ No            | ❌ No                      |
 | **Complex Numbers** | ✅ Built-in                | ❌ No            | ⚠️ Partial       | ❌ No            | ✅ Built-in                |
-| **Random Numbers**  | ✅ Built-in (LCG, etc.)    | ❌ Manual        | ⚠️ Partial       | ✅ Built-in      | ✅ Built-in                |
+| **Random Numbers**  | ✅ Built-in (pseudo-random) | ❌ Manual        | ⚠️ Partial       | ✅ Built-in      | ✅ Built-in                |
 | **Precision**       | ✅ Multiple types          | ⚠️ `double`     | ✅ Multiple types | ✅ `double`      | ✅ Arbitrary precision     |
 | **Error Handling**  | ✅ Exceptions              | ❌ Manual checks | ❌ Manual checks  | ❌ Manual checks | ✅ Exceptions              |
 | **Constants**       | ✅ Built-in (`Pi`, `E`)    | ✅ Built-in      | ✅ Built-in       | ✅ Built-in      | ✅ Built-in                |
@@ -1008,7 +1008,7 @@ A: Use an exception handler:
 begin
    Y := Sqrt(X);
 exception
-   when Argument_Error =>
+   when Ada.Numerics.Argument_Error =>
       Put_Line("Error: Invalid input for Sqrt.");
 end;
 ```
@@ -1019,11 +1019,11 @@ A: Use `Modulus(Z)` from `Ada.Numerics.Complex_Types`.
 
 ### **Q: How do I seed a random number generator with the current time?**
 
-A: Use `Ada.Calendar` to get a seed:
+A: Plain `Reset(G)` already uses a time-dependent state. For an explicit seed from `Ada.Calendar`:
 
 ```ada
-Seed : Integer := Integer(To_Duration(Clock));
-Reset(G, Seed);
+Seed : Integer := Integer(Ada.Calendar.Seconds(Ada.Calendar.Clock));  -- seconds since midnight
+Reset(G, Seed);  -- (plain Reset(G) also seeds from the clock)
 ```
 
 ### **Q: Can I use `Ada.Numerics` with custom floating-point types?**
@@ -1031,15 +1031,17 @@ Reset(G, Seed);
 A: Yes! Instantiate the generic packages with your custom type:
 
 ```ada
-package My_Float_Funcs is new Ada.Numerics.Elementary_Functions(My_Float);
+package My_Float_Funcs is new Ada.Numerics.Generic_Elementary_Functions(My_Float);
 ```
 
 ### **Q: How do I compute the factorial of a number?**
 
-A: Use the gamma function (`Gamma(N + 1)`) for floating-point numbers:
+A: Ada has no gamma function, but you can import C's `tgamma` (see section 4) and use `tgamma(N + 1)`:
 
 ```ada
-Factorial : Float := Gamma(Float(N) + 1.0);
+function Tgamma (X : Interfaces.C.double) return Interfaces.C.double
+  with Import, Convention => C, External_Name => "tgamma";  -- C math library
+Factorial : Float := Float(Tgamma(Interfaces.C.double(N + 1)));
 ```
 
 For integers, write a loop or use recursion.
@@ -1052,12 +1054,12 @@ For integers, write a loop or use recursion.
 | Concept                            | Description                                                 |
 | ---------------------------------- | ----------------------------------------------------------- |
 | **`Elementary_Functions`**         | Basic math (trigonometry, logarithms, exponentials).        |
-| **`Special_Functions`**            | Advanced math (gamma, Bessel, error functions).             |
+| **C `libm` imports**               | Special functions (gamma, Bessel, error functions).         |
 | **`Complex_Types`**                | Complex number types and operations.                        |
 | **`Complex_Elementary_Functions`** | Complex math (sin, cos, exp, etc.).                         |
 | **`Float_Random`**                 | Random numbers for floating-point types.                    |
 | **`Discrete_Random`**              | Random numbers for discrete types (Integer, Boolean, etc.). |
-| **`Random_Number_Generators`**     | Low-level random number generators (Ada 2012+).             |
+| **`Random(G, First, Last)`**       | Random value in a range (Ada 2022).                          |
 | **`Pi`, `E`, etc.**                | Mathematical constants.                                     |
 | **`Argument_Error`**               | Exception for invalid inputs (e.g., `Sqrt(-1.0)`).          |
 | **`Reset(G)`**                     | Reset a random number generator.                            |

@@ -193,7 +193,7 @@ Explore **Ada projects** and contribute to them on **GitHub and GitLab**.
 | [**AdaCore Newsletter**](https://www.adacore.com/newsletter)                               | **Monthly newsletter** with Ada news, events, and updates. | [Adacore Newsletter](https://www.adacore.com/newsletter)                    |
 | [**Ada Resource Association (ARA)**](https://www.ada-resource.org/)                        | **Resources, news, and events** for Ada.                   | [ada-resource.org](https://www.ada-resource.org/)                           |
 | [**Ada Wiki**](https://en.wikibooks.org/wiki/Ada_Programming)                              | **Community-driven wiki** for Ada.                         | [Ada Wiki](https://en.wikibooks.org/wiki/Ada_Programming)                   |
-| [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide) | **GitHub repository** for this guide.                      | [Ada Language Guide](https://github.com/RobertBoettcher/ada-language-guide) |
+| [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide) | **GitHub repository** for this guide.                      | [Ada Language Guide](https://github.com/RobertBoettcherSF/ada-language-guide) |
 
 
 ---
@@ -218,4 +218,4 @@ Explore **Ada projects** and contribute to them on **GitHub and GitLab**.
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue! If you know of other Ada communities or groups not listed here, feel free to add them.
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue! If you know of other Ada communities or groups not listed here, feel free to add them.

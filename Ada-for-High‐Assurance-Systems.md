@@ -77,7 +77,7 @@ Ada’s **strong typing** prevents **type-related errors** at compile time, ensu
 
 - **Units are consistent** (e.g., no mixing meters and feet).
 - **Array bounds are checked** (e.g., no buffer overflows).
-- **Null pointers are eliminated** (Ada does not have null pointers).
+- **Null dereferences are caught** (access values are checked, and `not null` access types exclude null entirely).
 
 #### **Example: Strong Typing for Units**
 
@@ -88,14 +88,14 @@ type Feet is range 0 .. 3_280_840;
 
 -- Conversion function with checks
 function Meters_To_Feet (M : Meters) return Feet is
-   (M * 3.28084)
+   (Feet (Float (M) * 3.28084))
 with
    Pre => M >= 0,
    Post => Meters_To_Feet'Result >= 0;
 
 -- The following would fail at compile time:
 -- Distance : Meters := 10;
--- Distance := Distance + 5; -- Error: 5 is not a Meters type
+-- Height   : Feet   := Distance; -- Error: Meters is not Feet
 ```
 
 ---
@@ -134,7 +134,7 @@ The **Ravenscar profile** is a **subset of Ada** designed for **high-integrity r
 ```ada
 project Avionics_System is
    for Target use "arm-eabi";
-   for Runtime ("Ada") use "ravenscar-zfp"; -- Zero Footprint Ravenscar
+   for Runtime ("Ada") use "light-tasking-stm32f4"; -- Ravenscar tasking runtime (board-specific)
    for Source_Dirs use ("src");
    for Main use ("main.adb");
 end Avionics_System;
@@ -153,12 +153,10 @@ end Avionics_System;
 #### **Example: SPARK Function with Proof**
 
 ```ada
-with SPARK; use SPARK;
-
 package Math with SPARK_Mode is
    function Safe_Divide (A, B : Integer) return Integer with
-     Pre  => B /= 0,
-     Post => Safe_Divide'Result * B = A;
+     Pre  => B /= 0 and then not (A = Integer'First and B = -1),
+     Post => Safe_Divide'Result = A / B;  -- "* B = A" is false when B does not divide A
 end Math;
 
 package body Math with SPARK_Mode is
@@ -706,4 +704,4 @@ end Flight_Control;
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue! If you have additional case studies, best practices, or resources for high-assurance systems in Ada, feel free to share them.
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue! If you have additional case studies, best practices, or resources for high-assurance systems in Ada, feel free to share them.

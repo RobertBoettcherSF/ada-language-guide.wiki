@@ -198,10 +198,10 @@ You can set up custom keybindings for Ada development in `keybindings.json`:
 - [**Ada Extension for VSCode**](https://marketplace.visualstudio.com/items?itemName=Adacore.ada): Official extension documentation.
 - [**CodeLLDB GitHub**](https://github.com/vadimcn/vscode-lldb): Debugger extension repository.
 - [**GNAT User’s Guide**](https://docs.adacore.com/gnat_ugn-docs/html/gnat_ugn.html): Official GNAT documentation.
-- [**Ada Language Guide Repository**](https://github.com/RobertBoettcher/ada-language-guide): Contribute or report issues.
+- [**Ada Language Guide Repository**](https://github.com/RobertBoettcherSF/ada-language-guide): Contribute or report issues.
 
 ---
 
 ## **Feedback and Contributions**
 
-Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcher/ada-language-guide) or open an issue!
+Found an issue or have suggestions for improving this guide? Contribute to the [Ada Language Guide repository](https://github.com/RobertBoettcherSF/ada-language-guide) or open an issue!

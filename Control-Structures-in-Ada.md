@@ -391,6 +391,7 @@ The `goto` statement **jumps to a labeled statement**. **Use sparingly** (discou
 
 ```ada
 procedure Example is
+begin
    <<Start>>
    Put_Line("Start");
    
@@ -572,7 +573,7 @@ The `delay` statement **pauses execution** for a specified duration.
 delay 1.0;  -- Delay for 1 second
 
 -- Delay until a specific time
-Next_Time: Ada.Calendar.Time := Ada.Calendar.Clock + Ada.Calendar.Seconds(1);
+Next_Time: Ada.Calendar.Time := Ada.Calendar.Clock + 1.0;  -- 1 second from now
 delay until Next_Time;
 ```
 
@@ -758,7 +759,7 @@ LLMs often **assume** `for I in 10 .. 1` works (it doesn’t in Ada).
 #### **❌ LLM Mistake**
 
 ```ada
-for I in 10 .. 1 loop  -- ❌ Invalid: Lower bound must be <= upper bound
+for I in 10 .. 1 loop  -- ❌ Legal, but the range is empty: the loop runs zero times
    Put_Line(Integer'Image(I));
 end loop;
 ```
@@ -859,4 +860,4 @@ end loop;
 
 ## 🤝 **Contributing**
 
-Found a mistake or have additional insights on Ada’s control structures? [Edit this page](https://github.com/RobertBoettcher/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcher/ada-language-guide/pulls) to share your knowledge!
+Found a mistake or have additional insights on Ada’s control structures? [Edit this page](https://github.com/RobertBoettcherSF/ada-language-guide/wiki/_edit) or open a [Pull Request](https://github.com/RobertBoettcherSF/ada-language-guide/pulls) to share your knowledge!
